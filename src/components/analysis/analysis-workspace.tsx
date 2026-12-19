@@ -233,11 +233,16 @@ function buildJourneyInsight(stages: AnalysisJourneyStage[]) {
   return `${sent.toLocaleString()} confirmed sends led to ${opened.toLocaleString()} opens, ${unopened.toLocaleString()} unopened, and ${replied.toLocaleString()} replies.`;
 }
 
-function MetricStrip({ data }: { data: AnalysisResponse }) {
+export function MetricStrip({ data }: { data: Pick<AnalysisResponse, "page" | "metrics"> }) {
+  // Safety pauses remain available in pacing, operational events, and exports.
+  const metrics = data.page === "reliability"
+    ? data.metrics.filter((item) => item.key !== "pauses")
+    : data.metrics;
+
   return (
     <div className={styles.metricStripShell}>
       <section className={styles.metricStrip} aria-label="Analysis summary metrics">
-        {data.metrics.map((item) => {
+        {metrics.map((item) => {
           const Icon = METRIC_ICONS[item.icon];
           return (
             <article key={item.key} data-tone={item.tone} className={item.unavailable ? styles.metricUnavailable : ""}>

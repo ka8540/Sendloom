@@ -3059,7 +3059,7 @@ Answers: which sequences and templates actually earn replies?
 
 Answers: what went wrong, what is retryable, and what is merely waiting?
 
-- **Metrics:** Successful sends, Retryable issues, Permanent failures, Safety pauses.
+- **Headline metrics:** Successful sends, Retryable issues, Application issues, External rejections. Safety pauses remain available in the pacing panel, operational events, and CSV export.
 - **Failure reasons** — the top eight diagnostic categories with counts and shares: Invalid recipient, Gmail temporary failure, Rate limited, Suppressed, Sender disconnected, Missing variables, Permanent provider rejection, Attachment or storage issue, Unknown.
 - **Run state distribution** — current state of every run active in range.
 - **Operational events** — daily retries, safety pauses, and resumed runs, derived from retry counts, pause snapshots, and audit actions.
