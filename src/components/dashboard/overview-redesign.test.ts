@@ -60,9 +60,9 @@ describe("Page header (#8, #9, #10)", () => {
     expect(CENTER_CSS).not.toMatch(/font-size: clamp\(2\.75rem/);
   });
 
-  it("Create Sequence and Import List are visibly rounded pills with preserved routes", () => {
-    expect(CENTER).toMatch(/href="\/campaigns" className=\{styles\.primaryAction\}[\s\S]{0,160}Create Sequence/);
-    expect(CENTER).toMatch(/href="\/imports" className=\{styles\.secondaryAction\}[\s\S]{0,160}Import List/);
+  it("Discover People and View Analytics are rounded pills with the existing destination routes", () => {
+    expect(CENTER).toMatch(/href="\/prospects" className=\{styles\.primaryAction\}[\s\S]{0,160}Discover People/);
+    expect(CENTER).toMatch(/href="\/analysis" className=\{styles\.secondaryAction\}[\s\S]{0,160}View Analytics/);
     const shared = cssRule(CENTER_CSS, ".primaryAction,");
     expect(shared).toContain("border-radius: 999px");
     // No gradient, glow, or scale animation on the page actions.
@@ -156,9 +156,10 @@ describe("Quick actions (#18, #19, #20)", () => {
 });
 
 describe("Recent sequences preview (#21–#28)", () => {
-  it("shows at most three rows and has no pagination", () => {
-    expect(PANEL).toContain("const RECENT_SEQUENCES_LIMIT = 3;");
+  it("shows at most four rows and has no pagination", () => {
+    expect(PANEL).toContain("const RECENT_SEQUENCES_LIMIT = 4;");
     expect(PANEL).toContain(".slice(0, RECENT_SEQUENCES_LIMIT)");
+    expect(LOADING).toMatch(/\[0, 1, 2, 3\]\.map\(\(index\) => \(\s*<div key=\{index\} className=\{styles\.rowCard\}>/);
     expect(PANEL).not.toMatch(/pagination|ChevronLeft|ChevronRight|currentPage/i);
   });
 
@@ -269,7 +270,7 @@ describe("Gmail send window (#16, #17)", () => {
     ]) {
       expect(SEND_WINDOW).toContain(piece);
     }
-    expect(SEND_WINDOW).toContain("Quota used · rolling 24 hours");
+    expect(SEND_WINDOW).toContain("Used · rolling 24h");
     expect(SEND_WINDOW).toContain("quota slots used");
     expect(SEND_WINDOW).toContain('data-overview-tour="gmail-send-window"');
   });

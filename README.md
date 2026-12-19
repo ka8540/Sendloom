@@ -181,12 +181,12 @@ Challenges expire after 10 minutes, allow at most five incorrect attempts, are c
 
 ### Overview — `/workspace`
 
-Header with **Create Sequence** and **Import List**, then a four-cell summary strip, quick actions, a recent-sequences preview, the Gmail send-window card, and a recent-activity feed.
+Header with **Discover People** and **View Analytics**, then a four-cell summary strip, quick actions, a recent-sequences preview, the Gmail send-window card, and a recent-activity feed.
 
 - Summary cells: **Active sequences**, **Sent (24h)**, **Needs attention**, **Lists ready**. The first three link into the Sequences dashboard with a preselected status filter; "Lists ready" links to Imports.
-- Recent sequences shows the **3** most recently updated sequences, with a client-side search over name and summary, plus row actions (view, pause/resume, relaunch, delete). "View all sequences" opens `/campaigns`.
+- Recent sequences shows the **4** most recently updated sequences, with a client-side search over name and summary, plus row actions (view, pause/resume, relaunch, delete). "View all sequences" opens `/campaigns`.
 - The panel auto-refreshes every 4 seconds while a run is live and pauses while the tab is hidden.
-- The Gmail send-window card shows the selected connected sender’s independent rolling 24-hour submission quota. Click the Gmail account row to choose another connected account by email and compare its usage and remaining capacity. The selected account’s quota, limit, health, progress, and reset time update immediately; the preference is saved in this browser for your Sendloom account and survives dashboard refreshes. A disconnected or deleted account falls back to the next connected sender. Switching this view does not change sequence senders or sending defaults.
+- The Gmail send-window card shows the selected connected sender’s independent rolling 24-hour submission quota. A split meter shows used and remaining capacity side by side, with proportional segmented usage and the next available slot time. Click the Gmail account row to choose another connected account by name and full email in a compact capacity-first menu showing remaining slots and used/limit. The selected account’s quota, limit, health, progress, and reset time update immediately; the preference is saved in this browser for your Sendloom account and survives dashboard refreshes. A disconnected or deleted account falls back to the next connected sender. Switching this view does not change sequence senders or sending defaults.
 - Recent activity is derived from domain tables (runs, imports, templates, Discover searches and expansions, historical contact lookups, confirmed delivery failures) — not from the admin audit console. Legacy lookup rows use neutral labels and open Discover.
 
 Metric → filter navigation:

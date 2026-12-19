@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, Plus } from "lucide-react";
+import { Check, ChevronsUpDown, Clock, Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
@@ -83,13 +83,13 @@ export function getQuotaPresentation(window: DailySendWindow) {
   return { tone, usedPercent, nextReset };
 }
 
-function SenderIdentity({ sender }: { sender: SendWindowSender }) {
+function SenderIdentity({ sender, showIcon = true }: { sender: SendWindowSender; showIcon?: boolean }) {
   return (
     <>
-      <span className={styles.sendSenderIcon} aria-hidden="true"><GoogleIcon /></span>
+      {showIcon && <span className={styles.sendSenderIcon} aria-hidden="true"><GoogleIcon /></span>}
       <span className={styles.sendSenderIdentity}>
-        <span className={styles.sendSenderName}>{sender.senderName || sender.senderEmail}</span>
-        <span className={styles.sendSenderEmail}>{sender.senderEmail}</span>
+        <span className={styles.sendSenderName} title={sender.senderName || sender.senderEmail}>{sender.senderName || sender.senderEmail}</span>
+        <span className={styles.sendSenderEmail} title={sender.senderEmail}>{sender.senderEmail}</span>
       </span>
     </>
   );
@@ -101,7 +101,7 @@ function getMenuPosition(trigger: HTMLElement): CSSProperties {
   const gap = 6;
   const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
   const viewportHeight = window.innerHeight;
-  const width = Math.min(Math.max(rect.width, 320), viewportWidth - gutter * 2);
+  const width = Math.min(rect.width, viewportWidth - gutter * 2);
   const left = Math.max(gutter, Math.min(rect.right - width, viewportWidth - width - gutter));
   const below = viewportHeight - rect.bottom - gutter - gap;
   const above = rect.top - gutter - gap;
@@ -250,7 +250,7 @@ function SenderSelector({
         }}
       >
         <SenderIdentity sender={selected} />
-        <ChevronDown className={styles.sendSenderArrow} aria-hidden="true" />
+        <ChevronsUpDown className={styles.sendSenderArrow} aria-hidden="true" />
       </button>
       {open && createPortal(
         <div
@@ -277,12 +277,16 @@ function SenderSelector({
                 data-active={index === activeIndex}
                 onClick={() => selectSender(sender.senderProfileId)}
               >
-                <SenderIdentity sender={sender} />
-                {isSelected ? <Check className={styles.sendAccountCheck} aria-hidden="true" /> : null}
-                <span className={styles.sendAccountQuota}>
+                <span className={styles.sendAccountCheck} aria-hidden="true">
+                  {isSelected && <Check />}
+                </span>
+                <SenderIdentity sender={sender} showIcon={false} />
+                <span className={styles.sendAccountQuota} data-tone={resolveSendTone(quota)}>
                   {quota.ledgerAvailable ? (
-                    <><span>{quota.quotaUsedLast24h.toLocaleString("en-US")} / {quota.limit.toLocaleString("en-US")} used</span>
-                      <span>{quota.remaining.toLocaleString("en-US")} remaining</span></>
+                    <>
+                      <strong>{quota.remaining.toLocaleString("en-US")} left</strong>
+                      <span>{quota.quotaUsedLast24h.toLocaleString("en-US")} / {quota.limit.toLocaleString("en-US")} used</span>
+                    </>
                   ) : <span>Tracking unavailable</span>}
                 </span>
               </div>
@@ -292,6 +296,16 @@ function SenderSelector({
         document.body
       )}
     </>
+  );
+}
+
+const METER_SEGMENTS = 38;
+
+/** Each segment represents an equal fraction of the quota; the last occupied
+ * segment is partially filled rather than rounding usage to a whole segment. */
+export function getQuotaSegments(usedPercent: number) {
+  return Array.from({ length: METER_SEGMENTS }, (_, index) =>
+    Math.max(0, Math.min(100, usedPercent * METER_SEGMENTS - index * 100))
   );
 }
 
@@ -306,38 +320,44 @@ function SelectedQuota({ window }: { window: DailySendWindow }) {
   );
   return (
     <div className={styles.sendQuota} aria-live="polite">
-      <div>
-        <p className={styles.sendValue}>
-          {window.quotaUsedLast24h.toLocaleString("en-US")}
-          <span className={styles.sendValueOf}> / {window.limit.toLocaleString("en-US")}</span>
-        </p>
-        <p className={styles.sendUnit}>Quota used · rolling 24 hours</p>
-      </div>
-      <div className={styles.sendVisual}>
-        <div
-          className={styles.sendMeter}
-          data-tone={tone}
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={window.limit}
-          aria-valuenow={Math.min(window.limit, window.quotaUsedLast24h)}
-          aria-valuetext={`${window.quotaUsedLast24h.toLocaleString("en-US")} of ${window.limit.toLocaleString("en-US")} quota slots used`}
-          aria-label="Gmail sending quota used"
-        >
-          <span className={styles.sendMeterFill} style={{ width: `${usedPercent}%` }} />
+      <div className={styles.sendSplit}>
+        <div className={styles.sendMetric}>
+          <p className={styles.sendUnit}>Used · rolling 24h</p>
+          <p className={styles.sendValue}>
+            {window.quotaUsedLast24h.toLocaleString("en-US")}
+            <span className={styles.sendValueOf}> / {window.limit.toLocaleString("en-US")}</span>
+          </p>
         </div>
-        <p className={styles.sendRemaining} data-tone={tone}>
-          <strong>{window.remaining.toLocaleString("en-US")}</strong> remaining
-        </p>
+        <div className={styles.sendMetric} data-remaining data-tone={tone}>
+          <p className={styles.sendUnit}>Remaining</p>
+          <p className={styles.sendValue}>{window.remaining.toLocaleString("en-US")}</p>
+        </div>
+      </div>
+      <div
+        className={styles.sendMeter}
+        data-tone={tone}
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={window.limit}
+        aria-valuenow={Math.min(window.limit, window.quotaUsedLast24h)}
+        aria-valuetext={`${window.quotaUsedLast24h.toLocaleString("en-US")} of ${window.limit.toLocaleString("en-US")} quota slots used`}
+        aria-label="Gmail sending quota used"
+      >
+        {getQuotaSegments(usedPercent).map((fill, index) => (
+          <span key={index} className={styles.sendMeterSegment} aria-hidden="true">
+            <span className={styles.sendMeterFill} style={{ width: `${fill}%` }} />
+          </span>
+        ))}
+      </div>
+      <div className={styles.sendReset}>
+        <Clock aria-hidden="true" />
         {nextReset ? (
-          <p className={styles.sendReset}>
-            {tone === "blocked" ? "Resumes " : "Next capacity resets "}
-            <LocalDateTime value={nextReset} variant="time" />
-          </p>
+          <>
+            <span>{tone === "blocked" ? "Resumes" : "Next slot frees up"}</span>
+            <LocalDateTime value={nextReset} variant="time" className={styles.sendResetTime} />
+          </>
         ) : (
-          <p className={styles.sendReset}>
-            {window.quotaUsedLast24h === 0 ? "No chargeable submissions in the last 24 hours" : "Reset time unavailable"}
-          </p>
+          <span>{window.quotaUsedLast24h === 0 ? "No chargeable submissions in the last 24 hours" : "Reset time unavailable"}</span>
         )}
       </div>
     </div>

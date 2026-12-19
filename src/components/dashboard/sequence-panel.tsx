@@ -9,9 +9,9 @@ import type { SequenceRowData } from "@/components/dashboard/types";
 import { SequenceRow } from "./sequence-row";
 import styles from "./overview-command-center.module.css";
 
-// The Overview preview intentionally shows only the three most recent
+// The Overview preview intentionally shows only the four most recent
 // sequences; the full list lives on the Sequences page behind "View all".
-const RECENT_SEQUENCES_LIMIT = 3;
+const RECENT_SEQUENCES_LIMIT = 4;
 const OVERVIEW_REFRESH_INTERVAL_MS = 4_000;
 const RELAUNCH_REFRESH_WINDOW_MS = 30_000;
 const RESUME_REFRESH_DELAY_MS = 250;
