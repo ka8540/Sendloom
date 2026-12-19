@@ -16,6 +16,8 @@ For that 2026-08-23 snapshot, behavior was verified by reading source, Prisma sc
 
 The earlier feature verification recorded `npm test` (157 files, 2,422 tests), `npm run typecheck`, `npx prisma validate`, `npx prisma generate`, and a migration-free `npx next build`. The Finder UI hold was separately verified before this documentation update with 214 passing Vitest files (3,174 tests), typecheck, and a production build. These counts are historical check results, not a claim that every part of this document was re-audited for this edit.
 
+The October 8, 2026 dependency-security release and a later alert snapshot are recorded separately in [Dependabot Remediation](./DEPENDABOT_REMEDIATION.md). Its dated counts are not a claim that the repository is currently free of alerts or that a merge reached production.
+
 ## Table Of Contents
 
 - [1. Executive Summary](#1-executive-summary)
@@ -49,6 +51,8 @@ The earlier feature verification recorded `npm test` (157 files, 2,422 tests), `
 - [29. Attachment Lifecycle](#29-attachment-lifecycle)
 - [30. Sequences Workspace](#30-sequences-workspace)
 - [31. Navigation And Shared Page Shell](#31-navigation-and-shared-page-shell)
+- [32. Account deletion and admin review](#32-account-deletion-and-admin-review)
+- [33. Dependency Security Remediation](#33-dependency-security-remediation)
 
 ## 1. Executive Summary
 
@@ -3458,3 +3462,11 @@ AuditLog rows are never deleted. Before account identity is removed, both modern
 The additive migration is `20261002120000_account_deletion_workflow`. Public routes: `GET/POST /api/account/deletion`, `POST /api/account/deletion/cancel`. Admin routes: `GET /api/admin/deletion-requests`, `GET /api/admin/deletion-requests/[id]`, `POST /api/admin/deletion-requests/[id]/approve`, `POST /api/admin/deletion-requests/[id]/reject`. CSRF middleware protects mutations, rate limits apply, and admin guards protect all review routes. The HTML/text transactional messages are “Sorry to see you go 💚”, “We've received your deletion request”, and “Your Sendloom deletion is complete”.
 
 The public Terms and Privacy Policy now explain account-only retention, the reviewed full-data purge, shared public versus private Discover data, stored-object cleanup, and sanitized audit/security records. The FAQ answers the common deletion questions; Anti-Abuse clarifies retained sanitized enforcement history. The three materially changed policies use version `2026-10-02`, last updated October 2, 2026, and the shared `2026-10-02-account-deletion` release group. The existing legal notification processor detects content hashes and, after deployment to an enabled production environment, groups changed policies into one account-service notice. Historical releases and recipient records are not rewritten. The eligibility API still writes its existing `policyVersion: "1.0"` and acceptance timestamps; the app checks those timestamps, so this legal release does not by itself send existing users through a new acceptance gate. Qualified counsel should review final wording before production release.
+
+## 33. Dependency Security Remediation
+
+[Dependabot Remediation](./DEPENDABOT_REMEDIATION.md) is the detailed release record for security commit `97a49e2` and PR #101. It includes every one of the 35 initially open alert IDs, severity, GHSA/CVE, vulnerable range, first patched version, committed version, direct or transitive dependency path, compatibility work, override rationale, verification results, and deployment checks.
+
+All 35 initial alerts were fixed by the merged security commit. This is a historical statement about that alert set. A later GitHub API check on December 19, 2026 found 19 newly open alerts; the detailed record lists them separately. This documentation update changes no dependencies. Consult the live GitHub Dependabot page and `npm audit` before describing current risk.
+
+The safe verification path is `npm ci`, `npm ls --all`, `npm audit`, `npm run typecheck`, `npm test`, `npm run prisma:generate`, and `npx next build` with local test environment values. The repository's `npm run build` runs `prisma migrate deploy` first and therefore must not be used against a production database solely for dependency validation. A successful merge or closed GitHub alert does not itself establish which commit is live in production; verify the deployment commit and perform the relevant OAuth, Gmail, import, GraphQL, storage, Redis, and route smoke checks separately.
