@@ -1,3 +1,4 @@
+import { classifyStoredDeliveryFailure } from "@/lib/delivery-classification";
 import {
   FAILURE_CODES,
   getHumanReadableFailureMessage,
@@ -64,7 +65,7 @@ const STATUS_LABELS: Record<string, string> = {
   OPENED: "Opened",
   CLICKED: "Clicked",
   RETRYING: "Retrying",
-  FAILED: "Failed",
+  FAILED: "Delivery unconfirmed",
   INVALID: "Invalid",
   BOUNCED: "Bounced",
   COMPLAINED: "Complained",
@@ -202,7 +203,7 @@ function resolveMessage(status: string, isIssue: boolean, failureCode: FailureCo
 
   switch (status) {
     case "SENT":
-      return "Delivered successfully";
+      return "Accepted by mail provider";
     case "OPENED":
       return "Opened after delivery";
     case "CLICKED":
@@ -238,7 +239,7 @@ function resolveMessage(status: string, isIssue: boolean, failureCode: FailureCo
       case "COMPLAINED":
         return "Recipient reported the message as spam.";
       default:
-        return "Delivery failed.";
+        return "Email delivery could not be confirmed.";
     }
   }
 
@@ -255,6 +256,7 @@ export function buildRecipientActivityItem(job: RecipientJobInput): RecipientAct
   const failureCode = getFailureCode(job.metadata) ?? inferFailureCode(job.lastError);
   const failureCategory = getFailureCategory(job.metadata);
   const systemBlock = job.status === "PENDING" ? getSystemBlock(job.metadata) : null;
+  const classification = classifyStoredDeliveryFailure(job);
 
   // A confirmed permanently-invalid ADDRESS is not a Sendloom failure — the
   // send worked and the mailbox does not exist. Regardless of the stored
@@ -276,11 +278,11 @@ export function buildRecipientActivityItem(job: RecipientJobInput): RecipientAct
       id: job.id,
       email: job.recipientEmail,
       name: job.recipientName?.trim() ? job.recipientName.trim() : null,
-      status: job.status,
+      status: "INVALID",
       statusLabel: "Invalid",
       tone: "neutral",
       engaged: false,
-      message: "Email address rejected.",
+      message: classification?.message ?? "Email address rejected.",
       isIssue: false,
       retryable: false,
       detailLabel: null,
@@ -312,6 +314,29 @@ export function buildRecipientActivityItem(job: RecipientJobInput): RecipientAct
       attemptCount: job.retryCount,
       lastAttemptAt: toIso(job.updatedAt),
       nextRetryAt: systemBlock.blockedUntil
+    };
+  }
+
+  if (classification && job.status !== "SUPPRESSED") {
+    const neutral = classification.disposition === "Invalid";
+    const retryable = job.status === "RETRYING" && classification.retry === "SAFE" && Boolean(job.nextRetryAt);
+    return {
+      id: job.id,
+      email: job.recipientEmail,
+      name: job.recipientName?.trim() || null,
+      status: neutral ? "INVALID" : job.status,
+      statusLabel: classification.disposition,
+      tone: neutral ? "neutral" : classification.disposition === "Needs attention" ? "danger" : "warning",
+      engaged: false,
+      message: classification.message,
+      isIssue: !neutral,
+      retryable,
+      detailLabel: neutral ? null : classification.disposition,
+      hint: classification.recipientValidity === "INVALID" ? SKIPPED_INVALID_ADDRESS_HINT
+        : neutral ? "This delivery was rejected; the address itself may still be valid." : null,
+      attemptCount: job.retryCount,
+      lastAttemptAt: toIso(job.updatedAt),
+      nextRetryAt: retryable && job.nextRetryAt ? toIso(job.nextRetryAt) : null
     };
   }
 

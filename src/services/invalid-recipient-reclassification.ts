@@ -13,9 +13,10 @@
 
 import { Prisma } from "@prisma/client";
 
+import { classifyStoredDeliveryFailure, type DeliveryClassification } from "@/lib/delivery-classification";
 import { prisma } from "@/lib/db";
 import { safeDeliveryFailureReason, type DeliveryFailureCategory } from "@/lib/gmail-dsn";
-import { getEnhancedStatusCodeFromText, isInvalidRecipientDiagnosticText } from "@/lib/gmail-errors";
+
 import { syncRunCounts } from "@/services/campaigns";
 import { recordInvalidRecipientSuppression } from "@/services/suppressions";
 
@@ -58,7 +59,6 @@ export function findInvalidRecipientEvidence(job: {
   const metadata = asRecord(job.metadata);
   const failureCategory = readString(metadata.failureCategory);
   const failureCode = readString(metadata.failureCode);
-  const lastInternalError = asRecord(metadata.lastInternalError);
 
   // 1. The job already carries hard-bounce classification (written by the DSN
   //    processor or the send-time rejection path) but kept a FAILED status.
@@ -74,40 +74,12 @@ export function findInvalidRecipientEvidence(job: {
     };
   }
 
-  // 2. The sanitized provider diagnostic (or the stored lastError) names the
-  //    recipient address as the problem.
-  const providerDiagnostics = [readString(metadata.providerErrorMessage), readString(lastInternalError.message)].filter(
-    (value): value is string => Boolean(value)
-  );
-  const diagnosticText = [...providerDiagnostics, readString(job.lastError)].filter(Boolean).join(" ");
-  if (diagnosticText && isInvalidRecipientDiagnosticText(diagnosticText)) {
+  const classification = classifyStoredDeliveryFailure({ ...job, status: "FAILED" });
+  if (classification?.recipientValidity === "INVALID") {
     return {
       failureCategory: "HARD_BOUNCE_INVALID_RECIPIENT",
-      enhancedStatusCode: getEnhancedStatusCodeFromText(diagnosticText),
+      enhancedStatusCode: classification.enhancedStatusCode,
       evidenceSource: "provider-diagnostic"
-    };
-  }
-
-  // 3. Older send rows only stored the safe generic copy even when Gmail
-  // treated the recipient rejection as terminal. Keep this narrow: it must be
-  // a non-retryable Gmail recipient rejection with no policy/spam category and
-  // no more-specific provider diagnostic that points to a payload/system error.
-  const nonRetryable =
-    metadata.retryable === false || lastInternalError.retryable === false || /permanent/i.test(diagnosticText);
-  const hasOnlyGenericProviderCopy =
-    providerDiagnostics.length === 0 ||
-    providerDiagnostics.every((message) => /gmail rejected this recipient/i.test(message));
-  if (
-    failureCode === "GMAIL_SEND_REJECTED" &&
-    (!failureCategory || failureCategory === "GMAIL_SEND_REJECTED") &&
-    nonRetryable &&
-    /gmail rejected this recipient/i.test(diagnosticText) &&
-    hasOnlyGenericProviderCopy
-  ) {
-    return {
-      failureCategory: "HARD_BOUNCE_INVALID_RECIPIENT",
-      enhancedStatusCode: readString(metadata.enhancedStatusCode) ?? getEnhancedStatusCodeFromText(diagnosticText),
-      evidenceSource: "nonretryable-gmail-rejection"
     };
   }
 
@@ -122,6 +94,8 @@ export type ReclassificationCandidate = {
   /** Status the row held before reclassification (for reporting). */
   previousStatus: string;
   evidence: InvalidRecipientEvidence;
+  classification?: DeliveryClassification;
+  suppressRecipient: boolean;
 };
 
 export type ReclassificationResult = {
@@ -130,6 +104,7 @@ export type ReclassificationResult = {
   reclassifiedCount: number;
   suppressionsRecordedCount: number;
   runsResyncedCount: number;
+  nextCursor?: string;
 };
 
 // FAILED and BOUNCED rows may be reclassified from any stored evidence
@@ -160,10 +135,14 @@ export async function reclassifyInvalidRecipientJobs(options: {
   userId?: string;
   campaignId?: string;
   limit?: number;
+  scanAll?: boolean;
+  afterId?: string;
 }): Promise<ReclassificationResult> {
+  const limit = Math.max(1, Math.min(options.limit ?? DEFAULT_SCAN_LIMIT, 10_000));
   const jobs = await prisma.recipientJob.findMany({
     where: {
       status: { in: [...SCANNED_STATUSES] },
+      ...(options.afterId ? { id: { gt: options.afterId } } : {}),
       campaignRun: {
         campaign: {
           ...(options.campaignId ? { id: options.campaignId } : {}),
@@ -171,8 +150,8 @@ export async function reclassifyInvalidRecipientJobs(options: {
         }
       }
     },
-    orderBy: { updatedAt: "desc" },
-    take: options.limit ?? DEFAULT_SCAN_LIMIT,
+    orderBy: options.scanAll ? { id: "asc" } : { updatedAt: "desc" },
+    take: limit,
     select: {
       id: true,
       campaignRunId: true,
@@ -181,6 +160,8 @@ export async function reclassifyInvalidRecipientJobs(options: {
       replyCount: true,
       lastError: true,
       metadata: true,
+      updatedAt: true,
+      nextRetryAt: true,
       campaignRun: { select: { campaign: { select: { userId: true, senderProfile: { select: { userId: true } } } } } }
     }
   });
@@ -198,6 +179,7 @@ export async function reclassifyInvalidRecipientJobs(options: {
     suppressions.map((row) => [`${row.userId}:${row.email.trim().toLowerCase()}`, row] as const)
   );
 
+  const nextCursor = options.scanAll && jobs.length === limit ? jobs[jobs.length - 1]?.id : undefined;
   const candidates: ReclassificationCandidate[] = [];
   for (const job of jobs) {
     const userId = job.campaignRun.campaign.userId ?? job.campaignRun.campaign.senderProfile.userId ?? null;
@@ -217,9 +199,9 @@ export async function reclassifyInvalidRecipientJobs(options: {
     if (evidence && isDeliveryStatus && evidence.evidenceSource !== "bounce-metadata") {
       evidence = null;
     }
-    if (!evidence && userId) {
+    if (!evidence && userId && !isDeliveryStatus) {
       const suppression = suppressionByUserEmail.get(`${userId}:${email}`);
-      if (suppression) {
+      if (suppression?.enhancedStatusCode && /^5\.1\.[123]$/.test(suppression.enhancedStatusCode)) {
         const category = suppression.failureCategory;
         evidence = {
           failureCategory:
@@ -231,31 +213,68 @@ export async function reclassifyInvalidRecipientJobs(options: {
         };
       }
     }
-    if (evidence) {
+    const classification = !isDeliveryStatus ? classifyStoredDeliveryFailure(job) : null;
+    if (evidence || classification?.disposition === "Invalid") {
       candidates.push({
         jobId: job.id,
         campaignRunId: job.campaignRunId,
         userId,
         email,
         previousStatus: job.status,
-        evidence
+        evidence: evidence ?? {
+          failureCategory: "UNKNOWN_DELIVERY_FAILURE",
+          enhancedStatusCode: classification?.enhancedStatusCode ?? null,
+          evidenceSource: "nonretryable-gmail-rejection"
+        },
+        classification: classification ?? undefined,
+        suppressRecipient: Boolean(evidence)
       });
     }
   }
 
   if (!options.apply || candidates.length === 0) {
-    return { scanned: jobs.length, candidates, reclassifiedCount: 0, suppressionsRecordedCount: 0, runsResyncedCount: 0 };
+    return { scanned: jobs.length, candidates, reclassifiedCount: 0, suppressionsRecordedCount: 0, runsResyncedCount: 0, nextCursor };
   }
 
   const jobsById = new Map(jobs.map((job) => [job.id, job] as const));
   const suppressedPairs = new Set<string>();
   let suppressionsRecordedCount = 0;
+  let reclassifiedCount = 0;
+  const runIds = new Set<string>();
 
   for (const candidate of candidates) {
+    const original = jobsById.get(candidate.jobId)!;
+    const currentMetadata = asRecord(original.metadata);
+    const updated = await prisma.recipientJob.updateMany({
+      where: { id: candidate.jobId, status: original.status, updatedAt: original.updatedAt },
+      data: {
+        status: candidate.suppressRecipient ? "SUPPRESSED" : "INVALID",
+        nextRetryAt: null,
+        updatedAt: original.updatedAt,
+        lastError: original.lastError ?? (candidate.suppressRecipient ? safeDeliveryFailureReason(candidate.evidence.failureCategory) : candidate.classification?.message),
+        metadata: {
+          ...currentMetadata,
+          historicalDeliveryCorrection: {
+            status: original.status,
+            lastError: original.lastError,
+            nextRetryAt: original.nextRetryAt?.toISOString() ?? null,
+            metadata: original.metadata
+          },
+          ...(candidate.classification ? { deliveryClassification: candidate.classification } : {}),
+          failureCode: candidate.suppressRecipient ? "HARD_BOUNCE_RECIPIENT" : "GMAIL_SEND_REJECTED",
+          failureCategory: candidate.evidence.failureCategory,
+          enhancedStatusCode: candidate.evidence.enhancedStatusCode,
+          retryable: false
+        } as Prisma.InputJsonValue
+      }
+    });
+    if (updated.count !== 1) continue;
+    reclassifiedCount += 1;
+    runIds.add(candidate.campaignRunId);
     // One suppression upsert per (user, email) per run — several failed jobs
     // to the same address never inflate the failure counter.
     const pairKey = `${candidate.userId}:${candidate.email}`;
-    if (candidate.userId && !suppressedPairs.has(pairKey)) {
+    if (candidate.suppressRecipient && candidate.userId && !suppressedPairs.has(pairKey)) {
       suppressedPairs.add(pairKey);
       await recordInvalidRecipientSuppression({
         userId: candidate.userId,
@@ -267,25 +286,8 @@ export async function reclassifyInvalidRecipientJobs(options: {
       suppressionsRecordedCount += 1;
     }
 
-    const currentMetadata = asRecord(jobsById.get(candidate.jobId)?.metadata);
-    await prisma.recipientJob.update({
-      where: { id: candidate.jobId },
-      data: {
-        status: "SUPPRESSED",
-        nextRetryAt: null,
-        lastError: safeDeliveryFailureReason(candidate.evidence.failureCategory),
-        metadata: {
-          ...currentMetadata,
-          failureCode: "HARD_BOUNCE_RECIPIENT",
-          failureCategory: candidate.evidence.failureCategory,
-          enhancedStatusCode: candidate.evidence.enhancedStatusCode,
-          retryable: false
-        } as Prisma.InputJsonValue
-      }
-    });
   }
 
-  const runIds = new Set(candidates.map((candidate) => candidate.campaignRunId));
   for (const runId of runIds) {
     await syncRunCounts(runId);
   }
@@ -293,8 +295,9 @@ export async function reclassifyInvalidRecipientJobs(options: {
   return {
     scanned: jobs.length,
     candidates,
-    reclassifiedCount: candidates.length,
+    reclassifiedCount,
     suppressionsRecordedCount,
-    runsResyncedCount: runIds.size
+    runsResyncedCount: runIds.size,
+    nextCursor
   };
 }

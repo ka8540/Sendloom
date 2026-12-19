@@ -28,7 +28,7 @@ export type SequenceListItem = {
 };
 
 export function getSequenceIssueCount(item: SequenceListItem): number {
-  return item.failedCount + item.invalidCount;
+  return item.failedCount;
 }
 
 export type SequenceStatusFlags = {
@@ -133,7 +133,7 @@ export type SequenceAttentionItem = {
 };
 
 // Attention entries derive only from observed delivery facts — failed runs,
-// failed sends, invalid addresses. Nothing is inferred or invented, and a
+// failed sends, invalid outcomes are not application issues. Nothing is inferred or invented, and a
 // paused sequence alone is not an alert (we cannot know why it was paused).
 export function buildSequenceAttentionItems(
   items: readonly SequenceListItem[]
@@ -152,7 +152,7 @@ export function buildSequenceAttentionItems(
       parts.push("the last run failed before finishing");
     }
     if (item.failedCount > 0) {
-      parts.push(`${item.failedCount} send${item.failedCount === 1 ? "" : "s"} failed`);
+      parts.push(`${item.failedCount} recipient${item.failedCount === 1 ? " needs" : "s need"} review`);
     }
     if (item.invalidCount > 0) {
       parts.push(
@@ -173,7 +173,7 @@ export function buildSequenceAttentionItems(
       title: runFailed
         ? "Run failed"
         : item.failedCount > 0
-          ? "Failed sends detected"
+          ? "Delivery issues need review"
           : "Invalid recipients skipped",
       detail: detail.charAt(0).toUpperCase() + detail.slice(1) + "."
     });

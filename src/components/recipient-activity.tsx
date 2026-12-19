@@ -40,6 +40,7 @@ function getStatusIcon(item: RecipientActivityItem) {
   if (item.statusLabel === "Skipped") {
     return CircleSlash;
   }
+  if (["Paused", "Deferred", "Delivery unconfirmed"].includes(item.statusLabel)) return Clock;
   if (item.statusLabel === "Invalid") {
     return Ban;
   }
@@ -148,7 +149,7 @@ export function RecipientActivity({
 
                 {item.isIssue ? (
                   <div className={styles.detailStrip} data-tone={item.tone}>
-                    <span className={styles.detailFlag}>{item.detailLabel ?? (item.retryable ? "Retryable" : "Permanent")}</span>
+                    <span className={styles.detailFlag}>{item.detailLabel ?? (item.retryable ? "Retryable" : "Review")}</span>
                     {item.attemptCount > 0 ? (
                       <span className={styles.detailItem}>Attempt {item.attemptCount}</span>
                     ) : null}

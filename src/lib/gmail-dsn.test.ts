@@ -278,7 +278,7 @@ describe("delivery-failure classification", () => {
 
   it("421 recipient rejection stays temporary even when the text names the address", () => {
     const result = classifyDeliveryFailure({
-      action: "failed",
+      action: "delayed",
       status: "4.7.1",
       diagnosticCode: "smtp; 421 4.7.1 Recipient address rejected: try again later"
     });
@@ -289,7 +289,7 @@ describe("delivery-failure classification", () => {
 
   it("mailbox-full is a soft bounce, even at 5.2.2", () => {
     for (const status of ["4.2.2", "5.2.2"]) {
-      const result = classifyDeliveryFailure({ action: "failed", status, diagnosticCode: "mailbox is full" });
+      const result = classifyDeliveryFailure({ action: status.startsWith("4") ? "delayed" : "failed", status, diagnosticCode: "mailbox is full" });
       expect(result.category).toBe("SOFT_BOUNCE_MAILBOX_FULL");
       expect(result.suppressRecipient).toBe(false);
     }

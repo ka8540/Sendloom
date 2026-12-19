@@ -1,3 +1,4 @@
+import { effectiveRecipientStatus } from "@/lib/delivery-classification";
 import Link from "next/link";
 import { after } from "next/server";
 import {
@@ -58,7 +59,7 @@ function getIssueCount(run?: {
   failedCount?: number | null;
   invalidCount?: number | null;
 } | null) {
-  return (run?.failedCount ?? 0) + (run?.invalidCount ?? 0);
+  return run?.failedCount ?? 0;
 }
 
 function getProcessedCount(run?: {
@@ -69,7 +70,7 @@ function getProcessedCount(run?: {
   suppressedCount?: number | null;
   invalidCount?: number | null;
 } | null) {
-  return getDeliveredCount(run) + getIssueCount(run) + (run?.suppressedCount ?? 0);
+  return getDeliveredCount(run) + getIssueCount(run) + (run?.suppressedCount ?? 0) + (run?.invalidCount ?? 0);
 }
 
 function hasKnownRunMetrics(
@@ -255,6 +256,22 @@ export default async function CampaignsPage({
     const counts = latestRunCounts.get(row.campaignRunId) ?? {};
     counts[row.status] = row._count;
     latestRunCounts.set(row.campaignRunId, counts);
+  }
+
+  const exceptionalJobs = latestRunIds.length ? await prisma.recipientJob.findMany({
+    where: { campaignRunId: { in: latestRunIds }, OR: [
+      { status: { in: ["FAILED", "INVALID", "BOUNCED", "SUPPRESSED"] } },
+      { status: { in: ["SENT", "OPENED"] }, metadata: { path: ["failureCode"], equals: "HARD_BOUNCE_RECIPIENT" } }
+    ] },
+    select: { campaignRunId: true, status: true, metadata: true, lastError: true }
+  }) : [];
+  for (const job of exceptionalJobs) {
+    const effective = effectiveRecipientStatus(job);
+    if (effective === job.status) continue;
+    const counts = latestRunCounts.get(job.campaignRunId);
+    if (!counts) continue;
+    counts[job.status] = Math.max(0, (counts[job.status] ?? 0) - 1);
+    counts[effective] = (counts[effective] ?? 0) + 1;
   }
 
   const sequenceItems: SequenceListItem[] = campaigns.map((campaign) => {

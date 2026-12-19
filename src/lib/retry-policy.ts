@@ -1,10 +1,5 @@
 import { getFailureSeverity, getHumanReadableFailureMessage, type FailureCode } from "@/lib/failures";
-import {
-  getGmailErrorInspectionText,
-  isGmailInvalidRecipientLikeError,
-  isGmailRateLimitLikeError,
-  isGmailTemporaryLikeError
-} from "@/lib/gmail-errors";
+import { classifyGmailSendError } from "@/lib/gmail-errors";
 
 export const MAX_RETRY_ATTEMPTS = 3;
 
@@ -45,45 +40,16 @@ export function getNextRetryAt(code: FailureCode, retryCount: number, now = new 
 }
 
 export function classifySendFailure(error: unknown, options: { senderConnected: boolean }): FailureCode {
-  if (!options.senderConnected) {
-    return "GMAIL_PROFILE_DISCONNECTED";
+  const result = classifyGmailSendError(error, options.senderConnected);
+  if (!options.senderConnected) return "GMAIL_PROFILE_DISCONNECTED";
+  if (result.disposition === "Paused") {
+    return result.reason === "AUTHENTICATION_ERROR" ? "GMAIL_PROFILE_DISCONNECTED" : "GMAIL_RATE_LIMITED";
   }
-
-  const normalized = getGmailErrorInspectionText(error);
-
-  if (
-    normalized.includes("needs to be reconnected") ||
-    normalized.includes("token has been expired") ||
-    normalized.includes("token has been revoked")
-  ) {
-    return "GMAIL_TOKEN_EXPIRED";
-  }
-
-  if (
-    normalized.includes("invalid_grant") ||
-    normalized.includes("refresh token") ||
-    normalized.includes("invalid credentials")
-  ) {
-    return "GMAIL_REFRESH_FAILED";
-  }
-
-  // The recipient ADDRESS is bad (address not found / user unknown / 5.1.x):
-  // an address-quality outcome, not a Sendloom failure. Checked before the
-  // rate-limit/temporary heuristics because wordings like "mailbox unavailable"
-  // would otherwise read as a temporary provider problem and be retried.
-  if (isGmailInvalidRecipientLikeError(error)) {
-    return "HARD_BOUNCE_RECIPIENT";
-  }
-
-  if (isGmailRateLimitLikeError(error)) {
-    return "GMAIL_RATE_LIMITED";
-  }
-
-  if (isGmailTemporaryLikeError(error)) {
-    return "GMAIL_TEMPORARY_FAILURE";
-  }
-
-  return "GMAIL_SEND_REJECTED";
+  if (result.recipientValidity === "INVALID") return "HARD_BOUNCE_RECIPIENT";
+  if (result.disposition === "Invalid") return "GMAIL_SEND_REJECTED";
+  if (result.disposition === "Deferred" && result.retry === "SAFE") return "GMAIL_TEMPORARY_FAILURE";
+  if (result.reason === "INTERNAL_APPLICATION_ERROR") return "INTERNAL_APPLICATION_ERROR";
+  return "DELIVERY_UNCONFIRMED";
 }
 
 export { getFailureSeverity, getHumanReadableFailureMessage };

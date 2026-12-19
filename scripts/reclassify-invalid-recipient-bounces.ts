@@ -125,16 +125,20 @@ async function main(): Promise<void> {
     }
   }
 
-  const result = await reclassifyInvalidRecipientJobs(args);
+  // Keyset scan: do not skip rows as an apply removes them from the filter.
+  let afterId: string | undefined;
+  do {
+  const result = await reclassifyInvalidRecipientJobs({ ...args, scanAll: true, afterId });
+  afterId = result.nextCursor;
 
   console.info(
-    `[reclassify-invalid-recipients] ${args.apply ? "APPLY" : "DRY RUN"} — scanned ${result.scanned} job(s) (FAILED/BOUNCED/SENT/OPENED), ${result.candidates.length} with invalid-recipient evidence.`
+    `[reclassify-invalid-recipients] ${args.apply ? "APPLY" : "DRY RUN"} — scanned ${result.scanned} job(s) (FAILED/BOUNCED/SENT/OPENED), ${result.candidates.length} with terminal rejection or invalid-recipient evidence.`
   );
   const byPreviousStatus = new Map<string, number>();
   for (const candidate of result.candidates) {
     byPreviousStatus.set(candidate.previousStatus, (byPreviousStatus.get(candidate.previousStatus) ?? 0) + 1);
     console.info(
-      `[reclassify-invalid-recipients] ${candidate.jobId}: ${candidate.previousStatus} → SUPPRESSED, ${candidate.evidence.failureCategory}` +
+      `[reclassify-invalid-recipients] ${candidate.jobId}: ${candidate.previousStatus} → ${candidate.suppressRecipient ? "SUPPRESSED" : "INVALID"}, ${candidate.classification?.reason ?? candidate.evidence.failureCategory}` +
         `${candidate.evidence.enhancedStatusCode ? ` (${candidate.evidence.enhancedStatusCode})` : ""}` +
         ` via ${candidate.evidence.evidenceSource}`
     );
@@ -149,6 +153,7 @@ async function main(): Promise<void> {
   } else {
     console.info("[reclassify-invalid-recipients] Dry run only — re-run with --apply to write.");
   }
+  } while (afterId);
 }
 
 main()

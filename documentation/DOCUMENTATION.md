@@ -16,6 +16,8 @@ For that 2026-08-23 snapshot, behavior was verified by reading source, Prisma sc
 
 The earlier feature verification recorded `npm test` (157 files, 2,422 tests), `npm run typecheck`, `npx prisma validate`, `npx prisma generate`, and a migration-free `npx next build`. The Finder UI hold was separately verified before this documentation update with 214 passing Vitest files (3,174 tests), typecheck, and a production build. These counts are historical check results, not a claim that every part of this document was re-audited for this edit.
 
+The October 8, 2026 dependency-security release and a later alert snapshot are recorded separately in [Dependabot Remediation](./DEPENDABOT_REMEDIATION.md). Its dated counts are not a claim that the repository is currently free of alerts or that a merge reached production.
+
 ## Table Of Contents
 
 - [1. Executive Summary](#1-executive-summary)
@@ -49,6 +51,8 @@ The earlier feature verification recorded `npm test` (157 files, 2,422 tests), `
 - [29. Attachment Lifecycle](#29-attachment-lifecycle)
 - [30. Sequences Workspace](#30-sequences-workspace)
 - [31. Navigation And Shared Page Shell](#31-navigation-and-shared-page-shell)
+- [32. Account deletion and admin review](#32-account-deletion-and-admin-review)
+- [33. Dependency Security Remediation](#33-dependency-security-remediation)
 
 ## 1. Executive Summary
 
@@ -1515,7 +1519,7 @@ Grounded future work that is not currently claimed as done:
 > import, and exporting to XLSX. It still creates no sequences and sends no
 > outreach automatically. It is exercised through the dashboard, GraphiQL,
 > Vitest, and a local CLI script. Environment variables are listed in the
-> [README](./README.md#discover-and-prospect-graph).
+> [README](../README.md#discover-and-prospect-graph).
 
 ### 23.1 Purpose
 
@@ -2751,15 +2755,17 @@ A bounce arrives in the SAME thread as the original send and carries `References
 
 A message is inspected further only with strong signals (`isLikelyDeliveryStatusMessage`): `multipart/report; report-type=delivery-status` alone qualifies; otherwise ≥2 of {mailer-daemon/postmaster sender address, DSN-like subject, `Auto-Submitted`, `X-Failed-Recipients`}. A display name alone never qualifies. Parsing (`parseDeliveryStatusFromGmailMessage`) works on Gmail's already-parsed MIME tree: structured `message/delivery-status` fields first (`Final-Recipient`, `Original-Recipient`, `Action`, `Status`, `Diagnostic-Code`, `Remote-MTA`, `Reporting-MTA`), Gmail text patterns ("Address not found", "User Unknown", …) only as fallback. Size limits: 1 MB per message, 64 KB per decoded part, ≤25 recipients, 500-char fields. Only bounded structured fields leave the parser — raw bodies are never returned or stored.
 
-### Classification (`classifyDeliveryFailure`)
+### Classification (`classifyDeliveryError`)
 
-Categories: `HARD_BOUNCE_INVALID_RECIPIENT`, `HARD_BOUNCE_MAILBOX_NOT_FOUND`, `HARD_BOUNCE_DOMAIN_NOT_FOUND`, `HARD_BOUNCE_PERMANENT_MAILBOX_FAILURE`, `SOFT_BOUNCE_MAILBOX_FULL`, `SOFT_BOUNCE_TEMPORARY_FAILURE`, `POLICY_REJECTION`, `SPAM_REJECTION`, `SENDER_AUTHENTICATION_FAILURE`, `SENDER_QUOTA_FAILURE`, `UNKNOWN_DELIVERY_FAILURE`.
+`src/lib/delivery-classification.ts` is the shared source for send-time Gmail errors, DSNs, provider webhooks, and historical read-time projection. It records a diagnostic reason, ownership, user-facing disposition, retry eligibility, and whether the **recipient address itself** is proven invalid. The DSN parser still extracts bounded evidence; the shared classifier decides how that evidence affects a recipient. See [Delivery rejection classification and rollout](./DELIVERY_REJECTION_CLASSIFICATION.md) for the evidence matrix, provider references, migration, and repair procedure.
 
-- **Permanent recipient failures** (5.1.1/5.1.2/5.1.3/5.1.6/5.1.10 by code; 5.2.1; or a permanent 5.x.x WITH a recipient-fault diagnostic such as "user unknown", "address not found", "address rejected", "domain not found" — this is how Gmail's `550 5.1.0 Address Rejected` qualifies): recipient marked `SUPPRESSED` and displayed as **Skipped** (`HARD_BOUNCE_RECIPIENT` failure code — non-retryable), suppression upserted, queued sends skipped. A bare `5.1.0` without a diagnostic, and the sender-address codes `5.1.7`/`5.1.8`, never suppress.
-- **Temporary (4.x.x, mailbox full incl. 5.2.2)**: never suppressed; the already-submitted Gmail message is never re-sent from bounce processing (the receiving server owns retries).
-- **Policy/spam (5.7.x)**: the attempt is marked failed with a safe reason; the address is NOT declared invalid and is not suppressed. Manual retry stays available.
-- **Sender problems (quota, SPF/DKIM/DMARC, auth)**: the recipient is never suppressed. Reconnect handling stays with the send path.
-- **Anything ambiguous**: `UNKNOWN_DELIVERY_FAILURE` — never auto-suppressed.
+- **Address-specific proof** (for example a confirmed nonexistent mailbox, invalid recipient syntax/domain, or Microsoft directory rejection with its identifying diagnostic): `recipientValidity: INVALID`; mark the job **Skipped**, upsert an exact-address suppression, and prohibit retry. A bare SMTP 5xx/5.1.0 code or generic rejection is not enough.
+- **Terminal external rejection without address proof** (policy, spam, content, attachment, routing, sender reputation, or generic Gmail rejection): a neutral **Invalid** delivery outcome with `recipientValidity: UNKNOWN`; no invalid-address suppression and no automatic or manual retry of that attempt. Analysis reports it as a provider rejection rather than an internal application error.
+- **Temporary or delayed delivery**: **Deferred** without suppression. A DSN `Action: delayed` means the receiving provider is already handling retry; Sendloom does not resubmit the original message. A final failed DSN ends that attempt.
+- **Sender authentication or quota**: **Paused** with reconnect or capacity guidance, without suppressing the recipient. A retry requires the applicable account recovery or safe pre-send state.
+- **Internal processing problem**: **Needs attention**; it does not prove a bad recipient. An uncertain post-submission timeout or network failure is **Delivery unconfirmed** and is not automatically sent again.
+
+The classifier's `retry` value (`NEVER`, `SAFE`, `AFTER_ACCOUNT_RECOVERY`, or `PROVIDER_MANAGED`) is checked alongside persisted status and the durable submission claim. The sequence's **Retry failed recipients** control only appears for eligible finished runs and jobs with positive safe-retry or account-recovery evidence. A terminal external rejection does not become retryable merely because the address was not suppressed.
 
 ### Correlation
 
@@ -2789,11 +2795,10 @@ Hard bounce / invalid recipient
 ```
 
 ```
-Sendloom/Gmail operational problem (auth expired, queue/server error,
-temporary send failure)
-→ sequence disposition: Failed / Action required
-→ Overview: Needs attention / Issue with a warning icon; Retry or
-  Reconnect stays available per existing behavior
+Sendloom internal error or sender configuration problem
+→ sequence disposition: Needs attention or Paused
+→ Overview: Needs attention / Issue when operator action is required
+→ Retry or reconnect only when the classifier and submission state permit it
 ```
 
 - **Unsubscribed** = opted out. Shown as "Skipped · Unsubscribed" in sequences; never merged into invalid-address statistics.
@@ -3458,3 +3463,11 @@ AuditLog rows are never deleted. Before account identity is removed, both modern
 The additive migration is `20261002120000_account_deletion_workflow`. Public routes: `GET/POST /api/account/deletion`, `POST /api/account/deletion/cancel`. Admin routes: `GET /api/admin/deletion-requests`, `GET /api/admin/deletion-requests/[id]`, `POST /api/admin/deletion-requests/[id]/approve`, `POST /api/admin/deletion-requests/[id]/reject`. CSRF middleware protects mutations, rate limits apply, and admin guards protect all review routes. The HTML/text transactional messages are “Sorry to see you go 💚”, “We've received your deletion request”, and “Your Sendloom deletion is complete”.
 
 The public Terms and Privacy Policy now explain account-only retention, the reviewed full-data purge, shared public versus private Discover data, stored-object cleanup, and sanitized audit/security records. The FAQ answers the common deletion questions; Anti-Abuse clarifies retained sanitized enforcement history. The three materially changed policies use version `2026-10-02`, last updated October 2, 2026, and the shared `2026-10-02-account-deletion` release group. The existing legal notification processor detects content hashes and, after deployment to an enabled production environment, groups changed policies into one account-service notice. Historical releases and recipient records are not rewritten. The eligibility API still writes its existing `policyVersion: "1.0"` and acceptance timestamps; the app checks those timestamps, so this legal release does not by itself send existing users through a new acceptance gate. Qualified counsel should review final wording before production release.
+
+## 33. Dependency Security Remediation
+
+[Dependabot Remediation](./DEPENDABOT_REMEDIATION.md) is the detailed release record for security commit `97a49e2` and PR #101. It includes every one of the 35 initially open alert IDs, severity, GHSA/CVE, vulnerable range, first patched version, committed version, direct or transitive dependency path, compatibility work, override rationale, verification results, and deployment checks.
+
+All 35 initial alerts were fixed by the merged security commit. This is a historical statement about that alert set. A later GitHub API check on December 19, 2026 found 19 newly open alerts; the detailed record lists them separately. This documentation update changes no dependencies. Consult the live GitHub Dependabot page and `npm audit` before describing current risk.
+
+The safe verification path is `npm ci`, `npm ls --all`, `npm audit`, `npm run typecheck`, `npm test`, `npm run prisma:generate`, and `npx next build` with local test environment values. The repository's `npm run build` runs `prisma migrate deploy` first and therefore must not be used against a production database solely for dependency validation. A successful merge or closed GitHub alert does not itself establish which commit is live in production; verify the deployment commit and perform the relevant OAuth, Gmail, import, GraphQL, storage, Redis, and route smoke checks separately.

@@ -1,3 +1,4 @@
+import { classifyStoredDeliveryFailure } from "@/lib/delivery-classification";
 import { FAILURE_CODES, type FailureCode } from "@/lib/failures";
 
 /**
@@ -8,10 +9,8 @@ export const DONE_RUN_STATUSES: ReadonlySet<string> = new Set(["COMPLETED", "FAI
 
 /**
  * Failure codes that represent permanent, do-not-retry outcomes for a manual
- * "Retry failed recipients" action. Everything else that landed in FAILED —
- * Gmail rate/quota/temporary throttling, transient auth blips (once the sender
- * is reconnected), and generic or previously-misclassified send rejections — is
- * eligible for a user-initiated retry. Suppressed / invalid / unsubscribed
+ * "Retry failed recipients" action. Other outcomes still require positive
+ * evidence of safe retry or account recovery. Suppressed / invalid / unsubscribed
  * recipients never reach FAILED (they have their own statuses), but the matching
  * failure codes are listed here as a second line of defence.
  */
@@ -42,12 +41,12 @@ export function getFailureCodeFromMetadata(metadata: unknown): FailureCode | nul
 
 /**
  * A recipient job is eligible for a manual retry when it is in the FAILED state
- * and its recorded failure code is not a permanent, do-not-retry outcome. Jobs
- * with no recorded failure code (generic failures) are eligible — the user is
- * explicitly choosing to retry them. Live suppression is re-checked separately
+ * and the shared classifier establishes safe retry or account recovery.
+ * Unconfirmed submissions and terminal rejections are not eligible.
+ * Live suppression is re-checked separately
  * in the service before re-queueing.
  */
-export function isManuallyRetriableFailedJob(job: { status: string; metadata: unknown }): boolean {
+export function isManuallyRetriableFailedJob(job: { status: string; metadata: unknown; lastError?: string | null }): boolean {
   if (job.status !== "FAILED") {
     return false;
   }
@@ -57,7 +56,8 @@ export function isManuallyRetriableFailedJob(job: { status: string; metadata: un
     return false;
   }
 
-  return true;
+  const classification = classifyStoredDeliveryFailure(job);
+  return classification?.retry === "SAFE" || classification?.retry === "AFTER_ACCOUNT_RECOVERY";
 }
 
 /**

@@ -2,7 +2,7 @@ import type { RecipientOverviewDispositionCounts } from "@/lib/recipient-overvie
 import type { SequenceHealthTone, SequenceMetric } from "@/components/dashboard/types";
 
 export const SKIPPED_RECIPIENTS_HINT =
-  "These recipients were excluded because their addresses were invalid, unsubscribed, or suppressed.";
+  "These recipients were skipped or their delivery was rejected. A rejection does not necessarily mean the email address is invalid.";
 
 export type SequenceOutcomePresentation = {
   metric: Omit<SequenceMetric, "value"> & { count: number };

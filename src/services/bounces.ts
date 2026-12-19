@@ -1,3 +1,4 @@
+import { sanitizeDiagnosticText } from "@/lib/gmail-errors";
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
@@ -608,6 +609,8 @@ export async function processPotentialBounceMessage(args: {
     // codes, and internal ids only.
     const summary: Record<string, unknown> = {
       category: classification.category,
+      reason: classification.outcome.reason,
+      ownership: classification.outcome.ownership,
       permanence: classification.permanence,
       status: recipient.status,
       structured: parsed.structured,
@@ -628,6 +631,14 @@ export async function processPotentialBounceMessage(args: {
       continue;
     }
     matchedAny = true;
+    const deliveryDetails = {
+      deliveryClassification: classification.outcome,
+      failureCategory: classification.category,
+      enhancedStatusCode: recipient.status,
+      providerErrorMessage: recipient.diagnosticCode ? sanitizeDiagnosticText(recipient.diagnosticCode) : null,
+      provider: "gmail-dsn",
+      dsnAction: recipient.action
+    };
 
     // The candidate list is loaded once per batch, so the row may have moved
     // since (a pixel hit, an earlier DSN, or the bogus-reply healer above).
@@ -662,8 +673,7 @@ export async function processPotentialBounceMessage(args: {
           failureCode: "HARD_BOUNCE_RECIPIENT",
           failureSource: "GMAIL",
           failureDetails: {
-            failureCategory: classification.category,
-            enhancedStatusCode: recipient.status
+            ...deliveryDetails
           }
         });
       }
@@ -681,30 +691,34 @@ export async function processPotentialBounceMessage(args: {
         category: classification.category,
         enhancedStatusCode: recipient.status
       });
-    } else if (
-      (classification.category === "POLICY_REJECTION" || classification.category === "SPAM_REJECTION") &&
-      // Policy/spam rejections never demote an engagement state — only a
-      // proven-invalid ADDRESS justifies overriding a recorded open.
-      liveJob &&
-      liveJob.status !== "OPENED" &&
-      isJobUpdatableByBounce(liveJob)
-    ) {
-      // The specific attempt failed, but the address is not proven invalid —
-      // no suppression, and a manual retry stays available.
+    } else if (classification.outcome.disposition === "Invalid" && liveJob && isJobUpdatableByBounce(liveJob)) {
+      // Rejected attempt, not an invalid address. No suppression or resend.
       await markRecipientAttempt({
         jobId: job.id,
-        status: "FAILED",
-        lastError: safeDeliveryFailureReason(classification.category),
+        status: "INVALID",
+        lastError: classification.outcome.message,
         failureCode: "GMAIL_SEND_REJECTED",
         failureSource: "GMAIL",
-        failureDetails: { failureCategory: classification.category, enhancedStatusCode: recipient.status }
+        failureDetails: deliveryDetails
       });
     } else if (classification.permanence === "temporary") {
       temporaryFailures += 1;
+      // A DSN is about an already submitted message. Never enqueue it again.
+      // Mark non-delivery separately from genuine internal exceptions.
+      if (liveJob && isJobUpdatableByBounce(liveJob) && liveJob.status !== "OPENED") {
+        await markRecipientAttempt({
+          jobId: job.id,
+          status: "FAILED",
+          lastError: classification.outcome.message,
+          failureCode: "DELIVERY_UNCONFIRMED",
+          failureSource: "GMAIL",
+          failureDetails: {
+            ...deliveryDetails,
+            deliveryClassification: { ...classification.outcome, retry: "PROVIDER_MANAGED" }
+          }
+        });
+      }
     }
-    // Temporary and sender-account failures: record the event only. The
-    // receiving server (or the send path's own retry policy) owns retries —
-    // an already-submitted Gmail message must never be re-sent from here.
   }
 
   const created = existing

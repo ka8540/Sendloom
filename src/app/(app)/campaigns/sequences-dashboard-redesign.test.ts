@@ -89,7 +89,7 @@ describe("status mapping", () => {
     expect(getSequenceStatusFlags(makeItem({ campaignStatus: "SCHEDULED" })).scheduled).toBe(true);
     expect(getSequenceStatusFlags(makeItem({ campaignStatus: "VALIDATED" })).scheduled).toBe(true);
     expect(getSequenceStatusFlags(makeItem({ campaignStatus: "DRAFT", latestRunStatus: null })).draft).toBe(true);
-    expect(getSequenceIssueCount(makeItem({ failedCount: 2, invalidCount: 3 }))).toBe(5);
+    expect(getSequenceIssueCount(makeItem({ failedCount: 2, invalidCount: 3 }))).toBe(2);
   });
 
   it("keeps cancelled sequences visible only under All", () => {
@@ -346,12 +346,10 @@ describe("health panel logic (#13)", () => {
       makeItem({ id: "failed-sends", failedCount: 4, invalidCount: 1 })
     ]);
 
-    expect(entries.map((entry) => entry.id)).toEqual(["failed-run", "failed-sends", "invalid"]);
+    expect(entries.map((entry) => entry.id)).toEqual(["failed-run", "failed-sends"]);
     expect(entries[0].severity).toBe("critical");
     expect(entries[0].title).toBe("Run failed");
-    expect(entries[1].detail).toBe("4 sends failed, 1 recipient skipped as invalid.");
-    expect(entries[2].severity).toBe("warning");
-    expect(entries[2].title).toBe("Invalid recipients skipped");
+    expect(entries[1].detail).toBe("4 recipients need review, 1 recipient skipped as invalid.");
   });
 
   it("a paused sequence alone is never an invented alert", () => {

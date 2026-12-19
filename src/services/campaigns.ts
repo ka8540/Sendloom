@@ -14,9 +14,13 @@ import {
 } from "@/lib/campaign-scheduling";
 import { getGmailDailySendWindow, releaseSendReservation, reserveSendCapacity } from "@/lib/daily-send-limit";
 import { prisma } from "@/lib/db";
+import { classifyDeliveryError, effectiveRecipientStatus } from "@/lib/delivery-classification";
 import type { FailureCode, FailureSource } from "@/lib/failures";
 import {
   buildGmailSendFailureMetadata,
+  classifyGmailSendError,
+  DeliveryStageError,
+  sanitizeDiagnosticText,
   getEnhancedStatusCodeFromError,
   getGmailRetryAfterDate,
   type GmailSendFailureMetadata
@@ -26,9 +30,8 @@ import { buildMergePayload } from "@/lib/mapping";
 import { createSequenceCompletedNotification, runNotificationSideEffect } from "@/lib/notifications";
 import {
   GMAIL_RECONNECT_ERROR,
-  getUserSafeGmailSendError,
+  generateRfcMessageId,
   isGmailDailyLimitError,
-  isGmailReconnectError,
   sendEmail,
   type EmailAttachment
 } from "@/lib/provider";
@@ -152,7 +155,7 @@ const DEFAULT_MAX_RUNS = 5;
 const DEFAULT_MAX_RECIPIENT_JOBS_PER_RUN = 25;
 const GMAIL_RATE_LIMIT_PAUSE_MS = 60 * 60 * 1000;
 const GMAIL_PROVIDER_DAILY_LIMIT_RETRY_MS = 24 * 60 * 60 * 1000;
-const TERMINAL_RECIPIENT_STATUSES = new Set(["SENT", "SUPPRESSED", "INVALID", "OPENED", "CLICKED", "BOUNCED", "COMPLAINED"]);
+const TERMINAL_RECIPIENT_STATUSES = new Set(["FAILED", "SENT", "SUPPRESSED", "INVALID", "OPENED", "CLICKED", "BOUNCED", "COMPLAINED"]);
 
 function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
@@ -248,6 +251,17 @@ export async function syncRunCounts(runId: string) {
   ]);
 
   const counts = Object.fromEntries(aggregate.map((entry) => [entry.status, entry._count]));
+
+  const legacyRows = await prisma.recipientJob.findMany({
+    where: { campaignRunId: runId, status: { in: ["FAILED", "INVALID", "BOUNCED"] } },
+    select: { status: true, metadata: true, lastError: true }
+  });
+  for (const job of legacyRows) {
+    const effective = effectiveRecipientStatus(job);
+    if (effective === job.status) continue;
+    counts[job.status] = Math.max(0, (counts[job.status] ?? 0) - 1);
+    counts[effective] = (counts[effective] ?? 0) + 1;
+  }
 
   await prisma.campaignRun.update({
     where: { id: runId },
@@ -1291,7 +1305,7 @@ export async function retryFailedRecipients(
 
         const failedJobs = await tx.recipientJob.findMany({
           where: { campaignRunId: latestRun.id, status: "FAILED" },
-          select: { id: true, status: true, recipientEmail: true, metadata: true }
+          select: { id: true, status: true, recipientEmail: true, metadata: true, lastError: true }
         });
         const eligibleIds = failedJobs
           .filter(
@@ -1819,6 +1833,8 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
       senderProfileId: latestJob.campaignRun.campaign.senderProfileId
     };
     let activeReservationId: string | null = null;
+    let submitting = false;
+    let accepted = false;
 
     // MANDATORY final guard: re-check live suppression immediately before the
     // Gmail call. An address confirmed as a hard bounce (or unsubscribed/
@@ -1919,7 +1935,15 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
       const templateSnapshot = latestJob.campaignRun.campaign.templateSnapshot as {
         attachments?: EmailAttachment[];
       };
+      const rfcMessageId = generateRfcMessageId(latestJob.campaignRun.campaign.senderProfile.fromEmail);
+      if (!await claimRecipientSubmission(latestJob, rfcMessageId)) {
+        await releaseSendReservation(scope, activeReservationId);
+        activeReservationId = null;
+        return { processed: false, rateLimited: false };
+      }
+      submitting = true;
       const response = await sendEmail({
+        rfcMessageId,
         from: `${sender.name} <${sender.fromEmail}>`,
         to: latestJob.recipientEmail,
         subject: latestJob.subject,
@@ -1931,6 +1955,7 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
         }
       });
 
+      accepted = true;
       await markRecipientAttempt({
         jobId: latestJob.id,
         status: "SENT",
@@ -1952,7 +1977,10 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
         processed: true,
         rateLimited: false
       };
-    } catch (error) {
+    } catch (caught) {
+      // An accepted message must never be sent again because bookkeeping failed.
+      if (accepted) throw caught;
+      const error = !submitting ? new DeliveryStageError(caught instanceof Error ? caught.message : String(caught), "pre-send") : caught;
       if (activeReservationId) {
         await releaseSendReservation(scope, activeReservationId);
         activeReservationId = null;
@@ -1961,8 +1989,9 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
       const failureCode = classifySendFailure(error, {
         senderConnected: Boolean(latestJob.campaignRun.campaign.senderProfile.oauthRefreshToken)
       });
-      const retryable = isRetryableFailure(failureCode);
-      const message = getUserSafeGmailSendError(error, failureCode);
+      const classification = classifyGmailSendError(error);
+      const retryable = isRetryableFailure(failureCode) && classification.retry === "SAFE";
+      const message = classification.message;
       const failureDetails = buildGmailSendFailureMetadata(error, {
         failureCode,
         retryable
@@ -1979,7 +2008,7 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
         failureDetails
       };
 
-      if (isGmailReconnectError(error)) {
+      if (classification.disposition === "Paused" && classification.reason === "AUTHENTICATION_ERROR") {
         await markSenderRequiresReconnect(latestJob.campaignRun.campaign.senderProfile.id);
 
         const updated = await markRecipientAttempt({
@@ -2003,8 +2032,8 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
         };
       }
 
-      if (isGmailDailyLimitError(error)) {
-        const resumeAt = getGmailRetryAfterDate(error, GMAIL_PROVIDER_DAILY_LIMIT_RETRY_MS);
+      if (failureCode === "GMAIL_RATE_LIMITED") {
+        const resumeAt = getGmailRetryAfterDate(error, isGmailDailyLimitError(error) ? GMAIL_PROVIDER_DAILY_LIMIT_RETRY_MS : GMAIL_RATE_LIMIT_PAUSE_MS);
         await pauseCampaignRunForSenderLimit({
           runId: latestJob.campaignRunId,
           jobId: latestJob.id,
@@ -2060,33 +2089,13 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
 
         return {
           processed: true,
-          rateLimited: failureCode === "GMAIL_RATE_LIMITED"
-        };
-      }
-
-      if (failureCode === "GMAIL_RATE_LIMITED") {
-        const resumeAt = getGmailRetryAfterDate(error, GMAIL_RATE_LIMIT_PAUSE_MS);
-        await pauseCampaignRunForSenderLimit({
-          runId: latestJob.campaignRunId,
-          jobId: latestJob.id,
-          message,
-          resumeAt,
-          failureDetails
-        });
-        logGmailSendFailure("campaign-send", {
-          ...logContext,
-          nextRetryAt: resumeAt
-        });
-
-        return {
-          processed: true,
-          rateLimited: true
+          rateLimited: false
         };
       }
 
       const updated = await markRecipientAttempt({
         jobId: latestJob.id,
-        status: "FAILED",
+        status: classification.disposition === "Invalid" ? "INVALID" : "FAILED",
         lastError: message,
         failureCode,
         failureSource: "GMAIL",
@@ -2252,6 +2261,36 @@ export async function processCampaignRun(
   );
 }
 
+/**
+ * Persist an uncertain submission BEFORE making a non-idempotent Gmail call.
+ * Optimistic compare-and-set prevents a cron and a stale BullMQ job from both
+ * submitting. If the process dies after this claim, no scheduler retries it
+ * blindly; the RFC Message-ID remains available for later correlation.
+ */
+export async function claimRecipientSubmission(job: {
+  id: string; updatedAt: Date; metadata: unknown;
+}, rfcMessageId: string) {
+  const metadata = job.metadata && typeof job.metadata === "object" && !Array.isArray(job.metadata)
+    ? job.metadata as Record<string, unknown> : {};
+  const claimed = await prisma.recipientJob.updateMany({
+    where: { id: job.id, updatedAt: job.updatedAt, status: { in: ["PENDING", "RETRYING"] } },
+    data: {
+      status: "FAILED",
+      nextRetryAt: null,
+      lastError: "Email delivery could not be confirmed.",
+      metadata: {
+        ...metadata,
+        rfcMessageId,
+        failureCode: "DELIVERY_UNCONFIRMED",
+        retryable: false,
+        submissionStartedAt: new Date().toISOString(),
+        deliveryClassification: classifyDeliveryError({ stage: "accepted" })
+      } as Prisma.InputJsonValue
+    }
+  });
+  return claimed.count === 1;
+}
+
 export async function markRecipientAttempt(args: {
   jobId: string;
   /**
@@ -2268,22 +2307,26 @@ export async function markRecipientAttempt(args: {
   failureSource?: FailureSource;
   failureDetails?: Record<string, unknown>;
 }) {
-  const current = await prisma.recipientJob.findUniqueOrThrow({
-    where: { id: args.jobId },
-    select: {
-      retryCount: true,
-      metadata: true
-    }
-  });
+  const current = await prisma.recipientJob.findUniqueOrThrow({ where: { id: args.jobId } });
   const currentMetadata =
     current.metadata && typeof current.metadata === "object" && !Array.isArray(current.metadata)
       ? (current.metadata as Record<string, unknown>)
       : {};
-  const retryable = args.failureCode ? isRetryableFailure(args.failureCode) : false;
-  const nextRetryAt =
-    args.status === "RETRYING" && args.failureCode ? getNextRetryAt(args.failureCode, current.retryCount) : null;
+  if (args.status === "SENT" && (["INVALID", "SUPPRESSED", "BOUNCED", "COMPLAINED", "CLICKED", "OPENED"].includes(current.status)
+    || currentMetadata.dsnAction)) {
+    // The provider response arrived after a correlated DSN or engagement.
+    // Retain its ID without resurrecting a rejected message.
+    return prisma.recipientJob.update({ where: { id: args.jobId }, data: { providerMessageId: args.providerMessageId } });
+  }
+  if (args.failureDetails?.dsnAction && (current.replyCount > 0 || current.status === "CLICKED")) return current;
+  const retryable = args.status === "RETRYING" && args.failureCode ? isRetryableFailure(args.failureCode) : false;
+  const retryAt = retryable && args.failureCode ? getNextRetryAt(args.failureCode, current.retryCount) : null;
+  const retryAfter = args.failureDetails?.providerRetryAfterSeconds;
+  const nextRetryAt = retryAt && typeof retryAfter === "number"
+    ? new Date(Math.max(retryAt.getTime(), Date.now() + retryAfter * 1000)) : retryAt;
   const now = new Date();
   const clearedFailureDetails = {
+    deliveryClassification: null,
     failureCategory: null,
     provider: null,
     providerErrorCode: null,
@@ -2294,8 +2337,8 @@ export async function markRecipientAttempt(args: {
     providerRetryAfterSeconds: null,
     lastInternalError: null
   };
-  const updated = await prisma.recipientJob.update({
-    where: { id: args.jobId },
+  const applied = await prisma.recipientJob.updateMany({
+    where: { id: args.jobId, updatedAt: current.updatedAt },
     data: {
       status: args.status,
       providerMessageId: args.providerMessageId,
@@ -2306,6 +2349,7 @@ export async function markRecipientAttempt(args: {
         ...currentMetadata,
         ...(args.status === "SENT" ? clearedFailureDetails : (args.failureDetails ?? {})),
         ...(args.rfcMessageId ? { rfcMessageId: args.rfcMessageId } : {}),
+        submissionStartedAt: null,
         failureCode: args.status === "SENT" ? null : args.failureCode ?? null,
         failureSource: args.status === "SENT" ? null : args.failureSource ?? null,
         retryable: args.status === "SENT" ? false : retryable,
@@ -2314,6 +2358,9 @@ export async function markRecipientAttempt(args: {
       } as Prisma.InputJsonValue
     }
   });
+
+  const updated = await prisma.recipientJob.findUniqueOrThrow({ where: { id: args.jobId } });
+  if (applied.count === 0) return updated;
 
   await syncRunCounts(updated.campaignRunId);
 
@@ -2769,17 +2816,32 @@ export async function processProviderEvent(args: {
   }
 
   if (args.eventType === "BOUNCED") {
-    if (recipientJob.campaignRun.campaign.userId) {
-      await suppressEmail(recipientJob.campaignRun.campaign.userId, recipientJob.recipientEmail, "HARD_BOUNCE", "provider-webhook");
+    if (["INVALID", "SUPPRESSED", "CLICKED", "COMPLAINED"].includes(recipientJob.status) || recipientJob.replyCount > 0) return recipientJob;
+    const data = args.payload.data && typeof args.payload.data === "object" ? args.payload.data as Record<string, unknown> : {};
+    if (Array.isArray(data.to) && !data.to.some(email => typeof email === "string" && email.toLowerCase() === recipientJob.recipientEmail.toLowerCase())) return recipientJob;
+    const bounce = data.bounce && typeof data.bounce === "object" ? data.bounce as Record<string, unknown> : {};
+    const diagnostic = [bounce.message, ...(Array.isArray(bounce.diagnosticCode) ? bounce.diagnosticCode : [bounce.diagnosticCode])]
+      .filter((value): value is string => typeof value === "string").join("\n");
+    const classification = classifyDeliveryError({
+      diagnostic, provider: args.provider, stage: "dsn", action: "failed"
+    });
+    const userId = recipientJob.campaignRun.campaign.userId;
+    if (classification.recipientValidity === "INVALID" && userId) {
+      await suppressEmail(userId, recipientJob.recipientEmail, "HARD_BOUNCE", "provider-webhook");
     }
-    // A hard bounce is an invalid ADDRESS, not a Sendloom failure — the
-    // recipient's disposition is Skipped, with the bounce kept as evidence.
     return markRecipientAttempt({
       jobId: recipientJob.id,
-      status: "SUPPRESSED",
-      lastError: "Address not found",
-      failureCode: "HARD_BOUNCE_RECIPIENT",
-      failureSource: "GMAIL"
+      status: classification.recipientValidity === "INVALID" ? "SUPPRESSED" : classification.disposition === "Invalid" ? "INVALID" : "FAILED",
+      lastError: classification.message,
+      failureCode: classification.recipientValidity === "INVALID" ? "HARD_BOUNCE_RECIPIENT" : "DELIVERY_UNCONFIRMED",
+      failureSource: "PROVIDER",
+      failureDetails: {
+        deliveryClassification: { ...classification, retry: "NEVER" },
+        provider: args.provider,
+        providerErrorMessage: sanitizeDiagnosticText(diagnostic),
+        providerErrorReason: typeof bounce.subType === "string" ? sanitizeDiagnosticText(bounce.subType) : null,
+        dsnAction: "failed"
+      }
     });
   }
 
@@ -2787,7 +2849,7 @@ export async function processProviderEvent(args: {
     if (recipientJob.campaignRun.campaign.userId) {
       await suppressEmail(recipientJob.campaignRun.campaign.userId, recipientJob.recipientEmail, "COMPLAINT", "provider-webhook");
     }
-    return markRecipientAttempt({ jobId: recipientJob.id, status: "FAILED", lastError: "Complaint received" });
+    return markRecipientAttempt({ jobId: recipientJob.id, status: "SUPPRESSED", lastError: "Recipient reported the message as spam.", failureCode: "SUPPRESSED_RECIPIENT" });
   }
 
   if (args.eventType === "OPENED" || args.eventType === "CLICKED") {

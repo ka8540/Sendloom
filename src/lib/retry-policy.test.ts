@@ -34,7 +34,7 @@ describe("retry policy", () => {
   it("classifies send failures for retry handling", () => {
     expect(classifySendFailure(new Error("429 rate limit"), { senderConnected: true })).toBe("GMAIL_RATE_LIMITED");
     expect(classifySendFailure(new Error("temporary upstream timeout"), { senderConnected: true })).toBe(
-      "GMAIL_TEMPORARY_FAILURE"
+      "DELIVERY_UNCONFIRMED"
     );
     expect(classifySendFailure(new Error("anything"), { senderConnected: false })).toBe("GMAIL_PROFILE_DISCONNECTED");
   });
@@ -68,27 +68,19 @@ describe("retry policy", () => {
     }
   });
 
-  it("classifies structured Gmail 5xx diagnostics as temporary", () => {
-    expect(classifySendFailure(gmailError({ httpStatus: 503, code: "503" }), { senderConnected: true })).toBe(
-      "GMAIL_TEMPORARY_FAILURE"
-    );
-    expect(
-      classifySendFailure(gmailError({ httpStatus: 500, code: "500", reason: "backendError", message: "Backend Error" }), {
-        senderConnected: true
-      })
-    ).toBe("GMAIL_TEMPORARY_FAILURE");
+  it("does not retry structured Gmail 5xx submissions without delivery evidence", () => {
+    for (const error of [gmailError({ httpStatus: 503, code: "503" }), gmailError({ httpStatus: 500, code: "500", reason: "backendError" })]) {
+      expect(classifySendFailure(error, { senderConnected: true })).toBe("DELIVERY_UNCONFIRMED");
+    }
   });
 
   it.each([
     "Backend Error",
-    "internalError",
     "Internal error, please try again later",
     "try again later",
-    "500 Internal Server Error",
     "Service unavailable",
     "The service is temporarily unavailable",
-    "socket hang up",
-    "fetch failed"
+
   ])("classifies %s as a retryable temporary failure (not permanent)", (message) => {
     const code = classifySendFailure(new Error(message), { senderConnected: true });
     expect(code).toBe("GMAIL_TEMPORARY_FAILURE");
@@ -104,7 +96,7 @@ describe("retry policy", () => {
       new Error("Backend Error"),
       gmailError({ httpStatus: 429, code: "429" }),
       gmailError({ httpStatus: 403, code: "403", reason: "quotaExceeded" }),
-      gmailError({ httpStatus: 503, code: "503" })
+      gmailError({ httpStatus: 403, code: "403", reason: "userRateLimitExceeded" })
     ];
     for (const error of transient) {
       const code = classifySendFailure(error, { senderConnected: true });
@@ -113,13 +105,13 @@ describe("retry policy", () => {
     }
   });
 
-  it("keeps unknown structured Gmail rejections permanent", () => {
+  it("identifies confirmed malformed request payload as an application error", () => {
     expect(
       classifySendFailure(
         gmailError({ httpStatus: 400, code: "400", status: "INVALID_ARGUMENT", message: "Malformed request payload" }),
         { senderConnected: true }
       )
-    ).toBe("GMAIL_SEND_REJECTED");
+    ).toBe("INTERNAL_APPLICATION_ERROR");
   });
 
   it.each([
