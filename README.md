@@ -28,6 +28,7 @@ The UI is branded **Sendloom**. The npm package name in `package.json` is still 
 - [Repository guide](#repository-guide)
 - [Environment variables](#environment-variables)
 - [Local development](#local-development)
+- [Dependency security](#dependency-security)
 - [Where to go next](#where-to-go-next)
 
 ---
@@ -905,6 +906,12 @@ npm run typecheck
 - Uploads default to the local `uploads/` directory with `OBJECT_STORAGE_MODE=local`. Production should use `r2`.
 - Vitest covers pure library logic, service behavior, and source assertions that pin UI structure; some tests deliberately assert on component source text rather than rendering.
 
+## Dependency security
+
+[PR #101](https://github.com/ka8540/Sendloom/pull/101) fixed the 35 Dependabot alerts open on October 8, 2026. The security commit updated the affected Next.js, Nodemailer, CSV parser, sanitizer, Vitest, and transitive packages. Typecheck, 3,241 tests, Prisma generation, and a migration-free Next build passed; npm audit reported zero findings **at that time**. See [the complete Dependabot remediation record](./DEPENDABOT_REMEDIATION.md) for every alert, version and advisory, dependency paths, overrides, compatibility edits, test limits, and deployment checks.
+
+Security status changes. A later GitHub API snapshot on December 19, 2026 found **19 additional open alerts**, separate from those 35 fixes. This documentation update does not alter dependencies or resolve the newer alerts. Check [the live Dependabot list](https://github.com/ka8540/Sendloom/security/dependabot) and the actual production deployment commit before claiming a vulnerability is cleared in production.
+
 ## Where to go next
 
 [DOCUMENTATION.md](./DOCUMENTATION.md) is the exhaustive reference. Frequently used sections:
@@ -924,6 +931,7 @@ npm run typecheck
 - [Analysis Workspace](./DOCUMENTATION.md#27-analysis-workspace)
 - [Account Workspace And Sender Management](./DOCUMENTATION.md#28-account-workspace-and-sender-management)
 - [Attachment Lifecycle](./DOCUMENTATION.md#29-attachment-lifecycle)
+- [Dependency Security Remediation](./DOCUMENTATION.md#33-dependency-security-remediation) and [the full alert ledger](./DEPENDABOT_REMEDIATION.md)
 
 Discover names use one canonical, batched normalization boundary across provider,
 shared-cache, Add More, export/import and historical repair paths. Ambiguous names
