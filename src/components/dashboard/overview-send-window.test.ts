@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { DailySendWindow } from "@/lib/daily-send-limit";
 import {
-  SendWindowCard, getQuotaPresentation, resolveSelectedSender,
+  SendWindowCard, getQuotaPresentation, getQuotaSegments, resolveSelectedSender,
   sendWindowPreferenceKey, type SendWindowSender
 } from "./overview-send-window";
 
@@ -84,6 +84,39 @@ describe("Gmail quota display", () => {
     expect(html).toContain("Resumes");
     expect(html).toContain("3:00 PM UTC");
     expect(html).toContain("width:100%");
+  });
+
+  it("renders a split meter with labels and exact proportional segments", () => {
+    const html = markup([sender("sample", makeWindow(77, 450))]);
+    expect(html).toContain("Used · rolling 24h");
+    expect(html).toContain("Remaining");
+    expect(html).toContain("373");
+    expect(html.match(/sendMeterSegment/g)).toHaveLength(38);
+    expect(html).toContain('aria-valuenow="77"');
+    expect(html).toContain('aria-valuemax="450"');
+    const segments = getQuotaSegments(77 / 450 * 100);
+    expect(segments).toHaveLength(38);
+    expect(segments.slice(0, 6)).toEqual(Array(6).fill(100));
+    expect(segments[6]).toBeCloseTo((77 / 450 * 38 - 6) * 100);
+    expect(segments.slice(7)).toEqual(Array(31).fill(0));
+    expect(getQuotaSegments(0)).toEqual(Array(38).fill(0));
+    expect(getQuotaSegments(100)).toEqual(Array(38).fill(100));
+  });
+
+  it("keeps exact sender quota, including a custom limit and independent resets", () => {
+    const html = markup([beta]);
+    expect(html).toContain("Near limit");
+    expect(html).toContain("Next slot frees up");
+    expect(html).toContain("12:00 PM UTC");
+    expect(html).toContain('aria-valuemax="400"');
+    expect(html).toContain('aria-valuenow="360"');
+  });
+
+  it("preserves the full email in the selected trigger and the accessible label", () => {
+    const long = { ...alpha, senderEmail: "a.very.long.email.address.for.a.connected.sender@gmail.com" };
+    const html = markup([long, beta]);
+    expect(html).toContain(`title="${long.senderEmail}"`);
+    expect(html).toContain(`aria-label="Choose Gmail account: ${long.senderEmail}"`);
   });
 
   it("never represents unavailable tracking as zero used or zero capacity", () => {

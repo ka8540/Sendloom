@@ -269,7 +269,7 @@ describe("Gmail send window (#16, #17)", () => {
     ]) {
       expect(SEND_WINDOW).toContain(piece);
     }
-    expect(SEND_WINDOW).toContain("Quota used · rolling 24 hours");
+    expect(SEND_WINDOW).toContain("Used · rolling 24h");
     expect(SEND_WINDOW).toContain("quota slots used");
     expect(SEND_WINDOW).toContain('data-overview-tour="gmail-send-window"');
   });
