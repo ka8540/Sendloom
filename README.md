@@ -59,7 +59,7 @@ Non-admin users must complete the eligibility gate at `/verify-eligibility` (18+
 - **Templates** — `PLAIN_TEXT`, `HTML`, and `JSON` formats, live sanitized preview, merge-variable detection, OpenAI-backed subject/body enhancement, and local spam-risk scoring.
 - **Sequences** — built from an import + mapping + template + Gmail sender + schedule, with optional attachments. Immediate, one-time, and recurring schedules. Validate, launch, pause, resume, relaunch, retry-failed, and delete.
 - **Gmail safety** — a rolling 24-hour per-sender send cap plus a per-minute per-sender pacing window. Both delay work; neither marks recipients as failed.
-- **Delivery health** — Gmail delivery-status notifications (DSNs) are parsed, classified, and used to reclassify invalid recipients as *Skipped*, both automatically on every backend tick and on demand from the sequence detail page.
+- **Delivery health** — a shared classifier distinguishes a proven invalid address from an external rejection, temporary deferral, sender problem, internal error, or unconfirmed submission. Only address-specific evidence creates an invalid-address suppression; Gmail DSNs are checked automatically and on demand.
 - **Analysis** — five reporting pages over user-scoped stored data with 7-day and 30-day presets, prior-period comparisons, per-metric information tooltips, and per-page CSV export.
 - **Discover** — Redis-accelerated, permanent-Postgres-first company + role + location discovery; Apify runs once only after durable knowledge is empty, while private allocations, optional pgvector role intelligence, and email-format inference remain tenant-scoped.
 - **Account and signup security** — email/password signup and account password set/change require a six-digit email OTP; successful password updates rotate the session. Connected-sender removal has server-enforced safety rules.
@@ -385,10 +385,12 @@ Sendloom records a **confirmed send** — Gmail accepted the message — in the 
 ### Delivery failures and invalid recipients
 
 - A Gmail mailbox watch plus a Cloud Pub/Sub push endpoint feeds delivery-status notifications into `src/lib/gmail-dsn.ts`, which classifies each as permanent or temporary.
-- Invalid addresses become the **Skipped** outcome with an exact-email `INVALID_EMAIL` suppression — never a generic `FAILED` row, and never retried.
-- Send-time rejections that look like a bad recipient address are classified as `HARD_BOUNCE_RECIPIENT` and take the same path.
+- A proven invalid address becomes **Skipped** and receives an exact-email `INVALID_EMAIL` suppression. It cannot be retried or sent to again without a separate correction of that address.
+- A terminal provider, policy, spam, content, or sender rejection can be shown as a neutral **Invalid** delivery outcome without declaring the recipient address invalid or creating an address suppression. A bare SMTP code or generic “Gmail rejected this recipient” message is insufficient proof of a bad mailbox.
+- Temporary deferrals, Gmail account/reconnect problems, and internal errors retain distinct reasons. An ambiguous submission stays **Delivery unconfirmed**; Sendloom does not automatically repeat a Gmail send whose acceptance is uncertain.
 - Automatic monitoring runs on every cron/scheduler tick after send work: at most one check per 5 minutes while a run is `RUNNING`, then one final check and one delayed follow-up after completion. The cadence checkpoint lives in `CampaignRun.progressSnapshot.bounceMonitor`.
 - The **Check bounces** button on sequence detail runs the same shared service on demand.
+- Historical rows are projected through the shared classifier at read time. The targeted deployment migration and the optional, scoped repair tool are described in [Delivery rejection classification and rollout](./DELIVERY_REJECTION_CLASSIFICATION.md).
 
 ### Engagement tracking never resurrects a terminal outcome
 
@@ -928,6 +930,7 @@ Security status changes. A later GitHub API snapshot on December 19, 2026 found 
 - [Dashboard Help System](./DOCUMENTATION.md#24-dashboard-help-system-in-app-guided-tours)
 - [Error Recovery and Incident Reporting](./DOCUMENTATION.md#25-error-recovery-and-incident-reporting)
 - [Automatic Delivery-Failure Detection](./DOCUMENTATION.md#26-automatic-delivery-failure-detection-gmail-bounce-monitoring)
+- [Delivery Rejection Classification and Rollout](./DELIVERY_REJECTION_CLASSIFICATION.md)
 - [Analysis Workspace](./DOCUMENTATION.md#27-analysis-workspace)
 - [Account Workspace And Sender Management](./DOCUMENTATION.md#28-account-workspace-and-sender-management)
 - [Attachment Lifecycle](./DOCUMENTATION.md#29-attachment-lifecycle)

@@ -12,6 +12,21 @@ the broader backfill runs. Gmail API success means acceptance, not confirmed
 delivery. A durable submission claim avoids automatically retrying an
 uncertain, non-idempotent Gmail submission.
 
+## Evidence and outcome matrix
+
+| Evidence | Classified disposition | Recipient validity | Suppression and retry behavior |
+| --- | --- | --- | --- |
+| Confirmed nonexistent mailbox, invalid recipient syntax/domain, or a directory rejection with its identifying diagnostic | `Invalid` | `INVALID` | Suppress the exact address and show **Skipped**. Never retry that address automatically. |
+| Final policy, spam, content, attachment, relay, reputation, or generic provider rejection without address-specific proof | `Invalid` | `UNKNOWN` | Show a neutral rejected/Invalid delivery outcome. Do not create an invalid-address suppression or retry the terminal attempt. |
+| DSN `Action: delayed`, temporary 4.x.x response, or transient mailbox-full response | `Deferred` | `UNKNOWN` | Do not suppress. A delayed DSN is provider-managed; the original Gmail submission is not repeated. A truly safe pre-send transient may be retried through the normal bounded policy. |
+| Expired/revoked Gmail token, missing permission, or sender quota | `Paused` | `UNKNOWN` | Do not suppress. Reconnect the sender or wait for capacity before an eligible retry. |
+| Queue, database, or other internal processing failure before Gmail submission | `Needs attention` | `UNKNOWN` | Do not suppress. Retry only with positive evidence that no message was submitted. |
+| Timeout, socket reset, HTTP gateway error, or other ambiguous result after submission may have started | `Delivery unconfirmed` | `UNKNOWN` | Do not suppress or automatically resubmit. Check provider and DSN evidence first. |
+
+An SMTP reply code alone identifies neither the failing party nor mailbox validity. The classifier considers enhanced code, multiline diagnostic text, provider, stage, DSN action, and whether a remote host is known. It checks sender/authentication and quota signals before recipient invalidity. `DeliveryReason` and `FailureOwnership` preserve a diagnostic explanation without conflating external rejection with a Sendloom defect.
+
+The classifier returns `NEVER`, `SAFE`, `AFTER_ACCOUNT_RECOVERY`, or `PROVIDER_MANAGED` retry eligibility. The **Retry failed recipients** control additionally requires a finished run, a connected sender, no active send/pause/daily-limit block, and at least one failed job whose stored evidence permits retry. A terminal external rejection is not made retryable merely because the address is not suppressed. `src/lib/recipient-activity.ts`, `src/lib/recipient-overview-disposition.ts`, `src/lib/analysis.ts`, and the sequence dashboard consume the same stored classification so UI counts follow the same outcome.
+
 ## Sources reviewed
 
 - [Google SMTP errors](https://support.google.com/mail/answer/3726730),
