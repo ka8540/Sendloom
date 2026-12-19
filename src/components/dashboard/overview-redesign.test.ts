@@ -260,16 +260,16 @@ describe("Gmail send window (#16, #17)", () => {
   it("stays in the right column with real windowed data", () => {
     expect(CENTER).toMatch(/<aside className=\{styles\.sideColumn\}>[\s\S]{0,200}<SendWindowCard/);
     for (const piece of [
-      "combined.quotaUsedLast24h.toLocaleString()",
-      "combined.limit.toLocaleString()",
-      "combined.remaining.toLocaleString()",
+      "window.quotaUsedLast24h.toLocaleString",
+      "window.limit.toLocaleString",
+      "window.remaining.toLocaleString",
       'role="progressbar"',
       "LocalDateTime",
       "ledgerAvailable"
     ]) {
       expect(SEND_WINDOW).toContain(piece);
     }
-    expect(SEND_WINDOW).toContain("quota used · rolling 24h");
+    expect(SEND_WINDOW).toContain("Quota used · rolling 24 hours");
     expect(SEND_WINDOW).toContain("quota slots used");
     expect(SEND_WINDOW).toContain('data-overview-tour="gmail-send-window"');
   });
@@ -466,7 +466,7 @@ describe("Theming, motion, and layout", () => {
       ".viewAllButton:focus-visible",
       ".sequenceRow:focus-visible",
       ".actionButton:focus-visible",
-      ".sendCard:focus-visible",
+      ".sendSender:focus-visible",
       ".activityItem:focus-visible"
     ]) {
       expect(CENTER_CSS).toContain(selector);

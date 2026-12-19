@@ -139,7 +139,7 @@ function sendWindowStep(): ManualStep {
   return {
     id: "gmail-send-window",
     title: "Check your sending capacity",
-    body: "See how many emails were sent in the rolling 24-hour window, how many remain, and when capacity resets for the connected Gmail sender.",
+    body: "Choose a connected Gmail account to see its rolling 24-hour quota usage, remaining capacity, and next reset time. This does not change sequence senders.",
     selector: sel("gmail-send-window"),
     placement: "left"
   };

@@ -116,8 +116,7 @@ export default async function OverviewCommandCenter() {
     recentRuns,
     recentImports,
     recentTemplates,
-    connectedSenders,
-    userSendWindow
+    connectedSenders
   ] = await Promise.all([
     prisma.import.count({
       where: {
@@ -313,8 +312,7 @@ export default async function OverviewCommandCenter() {
         name: true,
         oauthRefreshToken: true
       }
-    }),
-    getGmailDailySendWindow({ userId: user.id })
+    })
   ]);
 
   const sendWindowSenders: SendWindowSender[] = await Promise.all(
@@ -329,7 +327,6 @@ export default async function OverviewCommandCenter() {
       })
     }))
   );
-  const primarySenderWindow = sendWindowSenders.find((sender) => sender.connected)?.window ?? userSendWindow;
 
   const blockedSenderProfileIds = new Set(
     sendWindowSenders.filter((sender) => sender.window.isBlocked).map((sender) => sender.senderProfileId)
@@ -881,7 +878,7 @@ export default async function OverviewCommandCenter() {
         </div>
 
         <aside className={styles.sideColumn}>
-          <SendWindowCard combined={primarySenderWindow} senders={sendWindowSenders} />
+          <SendWindowCard userId={user.id} senders={sendWindowSenders} />
           <DiscoverLiveRefresh active={hasActiveDiscoverWork} items={activityItems} />
         </aside>
       </div>
