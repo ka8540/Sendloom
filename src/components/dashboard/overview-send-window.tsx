@@ -1,6 +1,8 @@
-import type { Route } from "next";
-import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+"use client";
+
+import { Check, ChevronDown, Plus } from "lucide-react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 
 import { LocalDateTime } from "@/components/local-date-time";
 import type { DailySendWindow } from "@/lib/daily-send-limit";
@@ -16,7 +18,7 @@ export type SendWindowSender = {
 
 type SendTone = "ok" | "near" | "blocked" | "paused";
 
-function resolveSendTone(window: DailySendWindow): SendTone {
+export function resolveSendTone(window: DailySendWindow): SendTone {
   if (!window.ledgerAvailable) return "paused";
   if (window.isBlocked) return "blocked";
   if (window.limit > 0 && window.quotaUsedLast24h >= Math.max(1, Math.floor(window.limit * 0.8))) return "near";
@@ -27,7 +29,7 @@ const SEND_STATUS_LABEL: Record<SendTone, string> = {
   ok: "Healthy",
   near: "Near limit",
   blocked: "Blocked",
-  paused: "Paused"
+  paused: "Unavailable"
 };
 
 // The Google mark already used by the app's sign-in screens — reused verbatim
@@ -55,84 +57,348 @@ function GoogleIcon() {
   );
 }
 
-export function SendWindowCard({ combined, senders }: { combined: DailySendWindow; senders: SendWindowSender[] }) {
-  const tone = resolveSendTone(combined);
-  const usedPercent =
-    combined.limit > 0 ? Math.min(100, Math.round((combined.quotaUsedLast24h / combined.limit) * 100)) : 0;
+/** Only a connected sender can own the displayed window. */
+export function resolveSelectedSender(senders: SendWindowSender[], senderProfileId: string | null) {
   const connected = senders.filter((sender) => sender.connected);
-  const primary = connected[0] ?? null;
-  const extraSenders = Math.max(0, connected.length - 1);
-  const oldestExpiry = combined.oldestCountedSubmissionAt
-    ? new Date(new Date(combined.oldestCountedSubmissionAt).getTime() + 24 * 60 * 60 * 1000).toISOString()
-    : null;
+  return connected.find((sender) => sender.senderProfileId === senderProfileId) ?? connected[0] ?? null;
+}
+
+export function sendWindowPreferenceKey(userId: string) {
+  return `sendloom:overview:gmail-sender:${userId}`;
+}
+
+export function getQuotaPresentation(window: DailySendWindow) {
+  const tone = resolveSendTone(window);
+  const usedPercent = window.limit > 0
+    ? Math.max(0, Math.min(100, (window.quotaUsedLast24h / window.limit) * 100))
+    : 0;
+  // The server only supplies resetAt when blocked. Otherwise, the next slot
+  // becomes available 24 hours after the oldest chargeable submission.
+  const oldest = window.oldestCountedSubmissionAt
+    ? new Date(window.oldestCountedSubmissionAt).getTime()
+    : NaN;
+  const nextReset = window.resetAt ?? (Number.isFinite(oldest)
+    ? new Date(oldest + 24 * 60 * 60 * 1000).toISOString()
+    : null);
+  return { tone, usedPercent, nextReset };
+}
+
+function SenderIdentity({ sender }: { sender: SendWindowSender }) {
+  return (
+    <>
+      <span className={styles.sendSenderIcon} aria-hidden="true"><GoogleIcon /></span>
+      <span className={styles.sendSenderIdentity}>
+        <span className={styles.sendSenderName}>{sender.senderName || sender.senderEmail}</span>
+        <span className={styles.sendSenderEmail}>{sender.senderEmail}</span>
+      </span>
+    </>
+  );
+}
+
+function getMenuPosition(trigger: HTMLElement): CSSProperties {
+  const rect = trigger.getBoundingClientRect();
+  const gutter = 12;
+  const gap = 6;
+  const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const width = Math.min(Math.max(rect.width, 320), viewportWidth - gutter * 2);
+  const left = Math.max(gutter, Math.min(rect.right - width, viewportWidth - width - gutter));
+  const below = viewportHeight - rect.bottom - gutter - gap;
+  const above = rect.top - gutter - gap;
+  const opensAbove = below < 220 && above > below;
+  return {
+    left, width,
+    maxHeight: Math.max(0, Math.min(336, opensAbove ? above : below)),
+    ...(opensAbove ? { bottom: viewportHeight - rect.top + gap } : { top: rect.bottom + gap })
+  };
+}
+
+function SenderSelector({
+  senders, selected, onSelect
+}: {
+  senders: SendWindowSender[];
+  selected: SendWindowSender;
+  onSelect: (id: string) => void;
+}) {
+  const listId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<CSSProperties | null>(null);
+  const [activeId, setActiveId] = useState(selected.senderProfileId);
+  const multiple = senders.length > 1;
+  const open = multiple && position !== null;
+  const activeIndex = Math.max(0, senders.findIndex((sender) => sender.senderProfileId === activeId));
+  const optionId = (index: number) => `${listId}-option-${index}`;
+
+  function close(restoreFocus = false) {
+    setPosition(null);
+    if (restoreFocus) triggerRef.current?.focus();
+  }
+
+  function openMenu() {
+    if (!triggerRef.current) return;
+    setActiveId(selected.senderProfileId);
+    setPosition(getMenuPosition(triggerRef.current));
+  }
+
+  function selectSender(senderProfileId: string) {
+    onSelect(senderProfileId);
+    close(true);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    listRef.current?.focus({ preventScroll: true });
+
+    const reposition = () => {
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      if (rect.bottom <= 0 || rect.top >= window.innerHeight) {
+        setPosition(null);
+        return;
+      }
+      setPosition(getMenuPosition(trigger));
+    };
+    const outsidePointer = (event: PointerEvent) => {
+      if (event.target instanceof Node &&
+          !triggerRef.current?.contains(event.target) &&
+          !listRef.current?.contains(event.target)) setPosition(null);
+    };
+    const outsideFocus = (event: FocusEvent) => {
+      if (event.target instanceof Node &&
+          !triggerRef.current?.contains(event.target) &&
+          !listRef.current?.contains(event.target)) setPosition(null);
+    };
+    window.addEventListener("resize", reposition);
+    window.addEventListener("scroll", reposition, true);
+    document.addEventListener("pointerdown", outsidePointer);
+    document.addEventListener("focusin", outsideFocus);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(reposition) : null;
+    if (triggerRef.current) observer?.observe(triggerRef.current);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", reposition);
+      window.removeEventListener("scroll", reposition, true);
+      document.removeEventListener("pointerdown", outsidePointer);
+      document.removeEventListener("focusin", outsideFocus);
+    };
+  }, [open]);
+
+  // A refresh can remove the active account or leave only one sender.
+  useEffect(() => {
+    if (!multiple) setPosition(null);
+  }, [multiple]);
+
+  useEffect(() => {
+    if (!open) return;
+    const list = listRef.current;
+    const option = document.getElementById(optionId(activeIndex));
+    if (!list || !option) return;
+    const listRect = list.getBoundingClientRect();
+    const optionRect = option.getBoundingClientRect();
+    if (optionRect.bottom > listRect.bottom) list.scrollTop += optionRect.bottom - listRect.bottom;
+    if (optionRect.top < listRect.top) list.scrollTop -= listRect.top - optionRect.top;
+  }, [open, activeIndex, listId]);
+
+  function onListKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    let nextIndex = activeIndex;
+    switch (event.key) {
+      case "ArrowDown": nextIndex = Math.min(senders.length - 1, activeIndex + 1); break;
+      case "ArrowUp": nextIndex = Math.max(0, activeIndex - 1); break;
+      case "Home": nextIndex = 0; break;
+      case "End": nextIndex = senders.length - 1; break;
+      case "Enter":
+      case " ":
+        event.preventDefault();
+        selectSender(senders[activeIndex].senderProfileId);
+        return;
+      case "Escape":
+        event.preventDefault();
+        event.stopPropagation();
+        close(true);
+        return;
+      case "Tab":
+        // The portal is outside the trigger's DOM order. Return focus before
+        // the browser performs its normal forward/backward Tab navigation.
+        close(true);
+        return;
+      default: return;
+    }
+    event.preventDefault();
+    setActiveId(senders[nextIndex].senderProfileId);
+  }
+
+  if (!multiple) return <div className={styles.sendSender}><SenderIdentity sender={selected} /></div>;
 
   return (
-    <Link href={"/workspace" as Route} className={styles.sendCard} data-overview-tour="gmail-send-window">
-      <div className={styles.sendHead}>
-        <h2 className={styles.sideTitle}>Gmail send window</h2>
-        <span className={styles.sendStatus} data-tone={tone}>
-          {SEND_STATUS_LABEL[tone]}
-        </span>
+    <>
+      <button
+        ref={triggerRef}
+        className={styles.sendSender}
+        type="button"
+        aria-label={`Choose Gmail account: ${selected.senderEmail}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        onClick={() => open ? close() : openMenu()}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            openMenu();
+          }
+        }}
+      >
+        <SenderIdentity sender={selected} />
+        <ChevronDown className={styles.sendSenderArrow} aria-hidden="true" />
+      </button>
+      {open && createPortal(
+        <div
+          id={listId}
+          ref={listRef}
+          className={styles.sendAccountMenu}
+          style={position}
+          role="listbox"
+          aria-label="Connected Gmail accounts"
+          aria-activedescendant={optionId(activeIndex)}
+          tabIndex={-1}
+          onKeyDown={onListKeyDown}
+        >
+          {senders.map((sender, index) => {
+            const isSelected = sender.senderProfileId === selected.senderProfileId;
+            const quota = sender.window;
+            return (
+              <div
+                key={sender.senderProfileId}
+                id={optionId(index)}
+                className={styles.sendAccountOption}
+                role="option"
+                aria-selected={isSelected}
+                data-active={index === activeIndex}
+                onClick={() => selectSender(sender.senderProfileId)}
+              >
+                <SenderIdentity sender={sender} />
+                {isSelected ? <Check className={styles.sendAccountCheck} aria-hidden="true" /> : null}
+                <span className={styles.sendAccountQuota}>
+                  {quota.ledgerAvailable ? (
+                    <><span>{quota.quotaUsedLast24h.toLocaleString("en-US")} / {quota.limit.toLocaleString("en-US")} used</span>
+                      <span>{quota.remaining.toLocaleString("en-US")} remaining</span></>
+                  ) : <span>Tracking unavailable</span>}
+                </span>
+              </div>
+            );
+          })}
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
+
+function SelectedQuota({ window }: { window: DailySendWindow }) {
+  const { tone, usedPercent, nextReset } = getQuotaPresentation(window);
+  if (!window.ledgerAvailable) return (
+    <div className={styles.sendQuota} aria-live="polite">
+      <p className={styles.sendValue}>—</p>
+      <p className={styles.sendUnit}>Tracking unavailable</p>
+      <p className={styles.sendReset}>Quota usage cannot be verified right now. Check again later.</p>
+    </div>
+  );
+  return (
+    <div className={styles.sendQuota} aria-live="polite">
+      <div>
+        <p className={styles.sendValue}>
+          {window.quotaUsedLast24h.toLocaleString("en-US")}
+          <span className={styles.sendValueOf}> / {window.limit.toLocaleString("en-US")}</span>
+        </p>
+        <p className={styles.sendUnit}>Quota used · rolling 24 hours</p>
       </div>
-
-      {combined.ledgerAvailable ? (
-        <>
-          <p className={styles.sendValue}>
-            {combined.quotaUsedLast24h.toLocaleString()}
-            <span className={styles.sendValueOf}> / {combined.limit.toLocaleString()}</span>
+      <div className={styles.sendVisual}>
+        <div
+          className={styles.sendMeter}
+          data-tone={tone}
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={window.limit}
+          aria-valuenow={Math.min(window.limit, window.quotaUsedLast24h)}
+          aria-valuetext={`${window.quotaUsedLast24h.toLocaleString("en-US")} of ${window.limit.toLocaleString("en-US")} quota slots used`}
+          aria-label="Gmail sending quota used"
+        >
+          <span className={styles.sendMeterFill} style={{ width: `${usedPercent}%` }} />
+        </div>
+        <p className={styles.sendRemaining} data-tone={tone}>
+          <strong>{window.remaining.toLocaleString("en-US")}</strong> remaining
+        </p>
+        {nextReset ? (
+          <p className={styles.sendReset}>
+            {tone === "blocked" ? "Resumes " : "Next capacity resets "}
+            <LocalDateTime value={nextReset} variant="time" />
           </p>
-          <p className={styles.sendUnit}>quota used · rolling 24h</p>
+        ) : (
+          <p className={styles.sendReset}>
+            {window.quotaUsedLast24h === 0 ? "No chargeable submissions in the last 24 hours" : "Reset time unavailable"}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
 
-          <div className={styles.sendVisual}>
-            <div
-              className={styles.sendMeter}
-              data-tone={tone}
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={combined.limit}
-              aria-valuenow={combined.quotaUsedLast24h}
-              aria-label={`${combined.quotaUsedLast24h.toLocaleString()} of ${combined.limit.toLocaleString()} quota slots used`}
-            >
-              <span className={styles.sendMeterFill} style={{ width: `${usedPercent}%` }} />
-            </div>
-            <p className={styles.sendRemaining}>
-              <strong>{combined.remaining.toLocaleString()}</strong> remaining
-            </p>
-            {tone === "blocked" && combined.resetAt ? (
-              <p className={styles.sendReset}>
-                Resumes <LocalDateTime value={combined.resetAt} variant="time" />
-              </p>
-            ) : oldestExpiry ? (
-              <p className={styles.sendReset}>
-                Resets from <LocalDateTime value={oldestExpiry} variant="time" />
-              </p>
-            ) : (
-              <p className={styles.sendReset}>No chargeable submissions in the last 24h</p>
-            )}
-          </div>
+export function SendWindowCard({ userId, senders }: { userId: string; senders: SendWindowSender[] }) {
+  // Remount preference state when the authenticated user changes.
+  return <AccountSendWindow key={userId} userId={userId} senders={senders} />;
+}
+
+function AccountSendWindow({ userId, senders }: { userId: string; senders: SendWindowSender[] }) {
+  const headingId = useId();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [restored, setRestored] = useState(false);
+  const preferenceKey = sendWindowPreferenceKey(userId);
+  const connected = senders.filter((sender) => sender.connected);
+  const selected = resolveSelectedSender(connected, selectedId);
+  const effectiveId = selected?.senderProfileId ?? null;
+  const tone = selected ? resolveSendTone(selected.window) : null;
+
+  useEffect(() => {
+    try {
+      setSelectedId(window.localStorage.getItem(preferenceKey));
+    } catch {
+      // Browser storage can be disabled. In-memory selection still works.
+    }
+    setRestored(true);
+  }, [preferenceKey]);
+
+  useEffect(() => {
+    if (!restored) return;
+    // Replace a disconnected/deleted preference with the current fallback.
+    setSelectedId(effectiveId);
+    try {
+      if (effectiveId) window.localStorage.setItem(preferenceKey, effectiveId);
+      else window.localStorage.removeItem(preferenceKey);
+    } catch {
+      // A privacy/storage restriction must not block the selector.
+    }
+  }, [effectiveId, preferenceKey, restored]);
+
+  return (
+    <section className={styles.sendCard} aria-labelledby={headingId} data-overview-tour="gmail-send-window">
+      <div className={styles.sendHead}>
+        <h2 id={headingId} className={styles.sideTitle}>Gmail send window</h2>
+        {tone && <span className={styles.sendStatus} data-tone={tone} role="status">{SEND_STATUS_LABEL[tone]}</span>}
+      </div>
+      {selected ? (
+        <>
+          <SenderSelector senders={connected} selected={selected} onSelect={setSelectedId} />
+          <SelectedQuota window={selected.window} />
         </>
       ) : (
-        <>
-          <p className={styles.sendValue}>—</p>
-          <p className={styles.sendUnit}>tracking paused</p>
-          <p className={styles.sendReset}>Send tracking is paused until the database setup completes.</p>
-        </>
+        <div className={styles.sendEmpty}>
+          <p>Connect a Gmail account to see its rolling sending capacity.</p>
+          <a className={styles.sendConnect} href="/api/auth/google/connect?next=%2Fworkspace">
+            <Plus aria-hidden="true" /> Connect Gmail
+          </a>
+        </div>
       )}
-
-      <div className={styles.sendSender}>
-        <span className={styles.sendSenderIcon} aria-hidden="true">
-          <GoogleIcon />
-        </span>
-        <span className={styles.sendSenderName}>
-          {primary ? primary.senderName || primary.senderEmail : "Connect a Gmail sender to send"}
-        </span>
-        {extraSenders > 0 ? (
-          <span className={styles.sendSenderBadge}>
-            +{extraSenders} sender{extraSenders === 1 ? "" : "s"}
-          </span>
-        ) : null}
-        <ChevronRight className={styles.sendSenderArrow} aria-hidden="true" />
-      </div>
-    </Link>
+    </section>
   );
 }

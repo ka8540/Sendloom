@@ -168,7 +168,7 @@ describe("The tour is exactly the six approved Overview steps (#1, #26)", () => 
 
     expect(byId["gmail-send-window"].title).toBe("Check your sending capacity");
     expect(byId["gmail-send-window"].body).toBe(
-      "See how many emails were sent in the rolling 24-hour window, how many remain, and when capacity resets for the connected Gmail sender."
+      "Choose a connected Gmail account to see its rolling 24-hour quota usage, remaining capacity, and next reset time. This does not change sequence senders."
     );
 
     expect(byId["recent-activity"].title).toBe("See what changed recently");
