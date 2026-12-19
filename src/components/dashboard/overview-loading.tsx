@@ -62,7 +62,7 @@ export default function OverviewLoading() {
                 <span className={`${styles.bone} ${styles.actionPill}`} />
               </div>
             </div>
-            {[0, 1, 2].map((index) => (
+            {[0, 1, 2, 3].map((index) => (
               <div key={index} className={styles.rowCard}>
                 <span className={`${styles.bone} ${styles.iconDot}`} />
                 <div className={styles.rowMain}>

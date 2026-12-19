@@ -156,9 +156,10 @@ describe("Quick actions (#18, #19, #20)", () => {
 });
 
 describe("Recent sequences preview (#21–#28)", () => {
-  it("shows at most three rows and has no pagination", () => {
-    expect(PANEL).toContain("const RECENT_SEQUENCES_LIMIT = 3;");
+  it("shows at most four rows and has no pagination", () => {
+    expect(PANEL).toContain("const RECENT_SEQUENCES_LIMIT = 4;");
     expect(PANEL).toContain(".slice(0, RECENT_SEQUENCES_LIMIT)");
+    expect(LOADING).toMatch(/\[0, 1, 2, 3\]\.map\(\(index\) => \(\s*<div key=\{index\} className=\{styles\.rowCard\}>/);
     expect(PANEL).not.toMatch(/pagination|ChevronLeft|ChevronRight|currentPage/i);
   });
 
