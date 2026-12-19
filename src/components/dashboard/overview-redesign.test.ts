@@ -260,7 +260,7 @@ describe("Gmail send window (#16, #17)", () => {
   it("stays in the right column with real windowed data", () => {
     expect(CENTER).toMatch(/<aside className=\{styles\.sideColumn\}>[\s\S]{0,200}<SendWindowCard/);
     for (const piece of [
-      "combined.sentLast24h.toLocaleString()",
+      "combined.quotaUsedLast24h.toLocaleString()",
       "combined.limit.toLocaleString()",
       "combined.remaining.toLocaleString()",
       'role="progressbar"',
@@ -269,6 +269,8 @@ describe("Gmail send window (#16, #17)", () => {
     ]) {
       expect(SEND_WINDOW).toContain(piece);
     }
+    expect(SEND_WINDOW).toContain("quota used · rolling 24h");
+    expect(SEND_WINDOW).toContain("quota slots used");
     expect(SEND_WINDOW).toContain('data-overview-tour="gmail-send-window"');
   });
 

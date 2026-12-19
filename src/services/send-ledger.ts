@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/db";
+import { Prisma } from "@prisma/client";
 import { releaseSendReservation, type DailySendLimitScope } from "@/lib/daily-send-limit";
 import { isMissingSendLedgerTableError, warnMissingSendLedgerTable } from "@/lib/send-ledger-table";
+import { sendLedgerIdForAttempt } from "@/services/gmail-submissions";
 
 export type RecordSendArgs = {
   scope: DailySendLimitScope;
@@ -12,6 +14,7 @@ export type RecordSendArgs = {
   threadId?: string | null;
   kind?: "INITIAL" | "FOLLOW_UP";
   sentAt?: Date;
+  attemptId?: string;
 };
 
 /**
@@ -28,6 +31,7 @@ export async function recordSendOnLedger(args: RecordSendArgs) {
   try {
     await prisma.sendLedger.create({
       data: {
+        ...(args.attemptId ? { id: sendLedgerIdForAttempt(args.attemptId) } : {}),
         userId: args.scope.userId ?? null,
         senderProfileId: args.scope.senderProfileId ?? null,
         campaignId: args.campaignId ?? null,
@@ -40,6 +44,10 @@ export async function recordSendOnLedger(args: RecordSendArgs) {
       }
     });
   } catch (error) {
+    if (args.attemptId && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      // A retry of bookkeeping must not create a second confirmed-send row.
+      return;
+    }
     if (!isMissingSendLedgerTableError(error)) {
       throw error;
     }

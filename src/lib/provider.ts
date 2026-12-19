@@ -53,6 +53,8 @@ type SendArgs = {
   sender: SenderAuth;
   attachments?: EmailAttachment[];
   rfcMessageId?: string;
+  /** Called after all local preparation, immediately before the Gmail POST. */
+  onSubmissionStart?: () => Promise<void>;
 };
 
 const GMAIL_RECONNECT_PATTERNS = [
@@ -224,6 +226,11 @@ export async function sendEmail(args: SendArgs) {
     rawMessage = await buildRawGmailMessage(args, rfcMessageId);
   } catch (error) {
     if (isGmailReconnectError(error)) throw new Error(GMAIL_RECONNECT_ERROR);
+    throw new DeliveryStageError(error instanceof Error ? error.message : String(error), "pre-send");
+  }
+  try {
+    await args.onSubmissionStart?.();
+  } catch (error) {
     throw new DeliveryStageError(error instanceof Error ? error.message : String(error), "pre-send");
   }
   try {

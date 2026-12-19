@@ -67,6 +67,7 @@ describe("account deletion policy", () => {
   it("keeps audit history and shared Discover knowledge out of the delete set", () => {
     expect(DELETION_POLICY.PRESERVE).toContain("AuditLog events");
     expect(DELETION_POLICY.PRESERVE).toContain("DiscoverPublicPerson");
+    expect(DELETION_POLICY.DELETE).toContain("GmailSubmission");
     expect(DELETION_POLICY.DELETE).not.toContain("AuditLog");
   });
   it("revokes identity and sessions while retaining outreach rows for account-only deletion", async () => {
@@ -120,7 +121,7 @@ describe("account deletion policy", () => {
     expect(mocks.mail).toHaveBeenCalledExactlyOnceWith({ to: "person@example.com", kind: "FULL_DELETION_COMPLETE", idempotencyKey: "deletion-complete-request-1" });
     expect(mocks.auditCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ action: "admin.account_deletion.approved" }) }));
     expect(mocks.auditCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ action: "admin.account_deletion.completed" }) }));
-    expect(mocks.executeRaw).toHaveBeenCalledTimes(3); // provider events, send ledger, then in-place audit sanitization
+    expect(mocks.executeRaw).toHaveBeenCalledTimes(4); // provider events, both send ledgers, then in-place audit sanitization
     expect(mocks.objectDeleteMany).toHaveBeenCalledWith({ where: { requestId: "request-1" } });
   });
 });

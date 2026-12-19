@@ -12,7 +12,7 @@ export class AccountDeletionError extends Error {
 // Explicit ownership policy. These are private user records; none of the
 // DiscoverPublic*, DiscoverProviderBatch*, or shared classification tables are touched.
 export const DELETION_POLICY = {
-  DELETE: ["Campaign", "CampaignRun", "RecipientJob", "InboundReply", "Import", "ImportColumn", "ImportRow", "Mapping", "Template", "SenderProfile", "Suppression", "SendLedger", "AttachmentAsset", "HunterDomainSearch", "ProspectSearch", "ProspectSearchPerson", "DiscoverSearchExpansion", "ProspectCompany", "ProspectCompanyPosition", "ProspectPerson", "prepared Redis exports", "user-specific RateLimitWindow", "AppNotification", "user-specific communication recipients", "user-owned object storage"],
+  DELETE: ["Campaign", "CampaignRun", "RecipientJob", "InboundReply", "Import", "ImportColumn", "ImportRow", "Mapping", "Template", "SenderProfile", "Suppression", "SendLedger", "GmailSubmission", "AttachmentAsset", "HunterDomainSearch", "ProspectSearch", "ProspectSearchPerson", "DiscoverSearchExpansion", "ProspectCompany", "ProspectCompanyPosition", "ProspectPerson", "prepared Redis exports", "user-specific RateLimitWindow", "AppNotification", "user-specific communication recipients", "user-owned object storage"],
   ANONYMIZE: ["User tombstone", "AuditLog", "IncidentReport reporter reference"],
   PRESERVE: ["AuditLog events", "AppErrorEvent", "SystemNotice", "ProductUpdateBroadcast", "LegalPolicyNotice", "DiscoverPublicPerson", "DiscoverProviderBatch", "DiscoverProviderBatchPerson", "shared Discover caches and title intelligence"],
 } as const;
@@ -193,9 +193,10 @@ async function captureObjects(requestId: string, userId: string) {
 
 async function purgePrivateData(userId: string) {
   await prisma.$transaction(async (tx) => {
-    // ProviderEvent and SendLedger have no user FK. Remove provider payloads by
+    // ProviderEvent and the send ledgers have no user FK. Remove them by
     // message identity before cascading RecipientJob rows.
     await tx.$executeRaw`DELETE FROM "ProviderEvent" WHERE "providerMessageId" IN (SELECT j."providerMessageId" FROM "RecipientJob" j JOIN "CampaignRun" r ON r."id" = j."campaignRunId" JOIN "Campaign" c ON c."id" = r."campaignId" WHERE c."userId" = ${userId} AND j."providerMessageId" IS NOT NULL UNION SELECT l."messageId" FROM "SendLedger" l WHERE l."userId" = ${userId} AND l."messageId" IS NOT NULL)`;
+    await tx.$executeRaw`DELETE FROM "GmailSubmission" WHERE "userId" = ${userId} OR "senderProfileId" IN (SELECT "id" FROM "SenderProfile" WHERE "userId" = ${userId}) OR "campaignId" IN (SELECT "id" FROM "Campaign" WHERE "userId" = ${userId})`;
     await tx.$executeRaw`DELETE FROM "SendLedger" WHERE "userId" = ${userId} OR "senderProfileId" IN (SELECT "id" FROM "SenderProfile" WHERE "userId" = ${userId}) OR "campaignId" IN (SELECT "id" FROM "Campaign" WHERE "userId" = ${userId}) OR "recipientJobId" IN (SELECT j."id" FROM "RecipientJob" j JOIN "CampaignRun" r ON r."id" = j."campaignRunId" JOIN "Campaign" c ON c."id" = r."campaignId" WHERE c."userId" = ${userId})`;
     await tx.campaign.deleteMany({ where: { userId } });
     await tx.mapping.deleteMany({ where: { userId } });

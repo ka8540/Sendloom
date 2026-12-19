@@ -558,9 +558,9 @@ export default async function CampaignDetailPage({
           <div className={styles.safetyLimitBody}>
             <strong className={styles.safetyLimitTitle}>Daily Gmail safety limit reached</strong>
             <p className={styles.safetyLimitCopy}>
-              {campaign.senderProfile.fromEmail} has sent{" "}
-              {senderSendWindow.sentLast24h.toLocaleString()} / {senderSendWindow.limit.toLocaleString()} emails
-              in the last 24 hours. Sendloom paused sending to avoid Gmail rejections.
+              {campaign.senderProfile.fromEmail} has used{" "}
+              {senderSendWindow.quotaUsedLast24h.toLocaleString()} / {senderSendWindow.limit.toLocaleString()} safety slots
+              in the last 24 hours. Sendloom paused sending to avoid exceeding its safety budget.
               {dailyLimitResumeIso ? (
                 <>
                   {" "}Sending will resume at{" "}

@@ -116,6 +116,31 @@ describe("gmail provider", () => {
     ).rejects.toThrow(GMAIL_RECONNECT_ERROR);
   });
 
+  it("persists submission evidence after preparation and before the Gmail POST", async () => {
+    refreshGoogleAccessTokenMock.mockResolvedValue({ access_token: "access-token", expires_in: 3600, token_type: "Bearer" });
+    const events: string[] = [];
+    vi.mocked(global.fetch).mockImplementation(async () => {
+      events.push("gmail-post");
+      return new Response(JSON.stringify({ id: "gmail-1" }), { status: 200 });
+    });
+    await sendEmail({
+      from: "Sender <sender@example.com>", to: "recipient@example.com", subject: "Test", html: "<p>Hi</p>",
+      sender: { fromEmail: "sender@example.com", oauthRefreshToken: "refresh-token" },
+      onSubmissionStart: async () => { events.push("durable-record"); }
+    });
+    expect(events).toEqual(["durable-record", "gmail-post"]);
+  });
+
+  it("never calls Gmail when the durable submission record cannot be written", async () => {
+    refreshGoogleAccessTokenMock.mockResolvedValue({ access_token: "access-token", expires_in: 3600, token_type: "Bearer" });
+    await expect(sendEmail({
+      from: "Sender <sender@example.com>", to: "recipient@example.com", subject: "Test", html: "<p>Hi</p>",
+      sender: { fromEmail: "sender@example.com", oauthRefreshToken: "refresh-token" },
+      onSubmissionStart: async () => { throw new Error("quota table unavailable"); }
+    })).rejects.toThrow("quota table unavailable");
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it("surfaces reconnect guidance when Gmail rejects the token scopes", async () => {
     refreshGoogleAccessTokenMock.mockResolvedValue({
       access_token: "access-token",

@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 
 import { requireOperatorUser } from "@/lib/auth";
-import { getGmailDailySendWindow } from "@/lib/daily-send-limit";
+import { getConfirmedSendsLast24h, getGmailDailySendWindow } from "@/lib/daily-send-limit";
 import { prisma } from "@/lib/db";
 import { buildActivityItems } from "@/components/dashboard/activity-builder";
 import { DiscoverLiveRefresh } from "@/components/dashboard/discover-live-refresh";
@@ -329,6 +329,7 @@ export default async function OverviewCommandCenter() {
       })
     }))
   );
+  const primarySenderWindow = sendWindowSenders.find((sender) => sender.connected)?.window ?? userSendWindow;
 
   const blockedSenderProfileIds = new Set(
     sendWindowSenders.filter((sender) => sender.window.isBlocked).map((sender) => sender.senderProfileId)
@@ -456,7 +457,7 @@ export default async function OverviewCommandCenter() {
     });
   }
 
-  const sentLastDayCount = userSendWindow.sentLast24h;
+  const sentLastDayCount = (await getConfirmedSendsLast24h({ userId: user.id })).count;
   const sentPreviousDayCount = sentPreviousDay._sum.sentCount ?? 0;
   const sentTrend = buildTrend(sentLastDayCount, sentPreviousDayCount, "day");
 
@@ -723,9 +724,8 @@ export default async function OverviewCommandCenter() {
   // Snapshot of what is currently rendered, derived only from data already
   // loaded above, so the contextual help tours never hit the backend. Drives
   // which one-time onboarding phase (if any) auto-opens for this visit.
-  const gmailNearOrBlocked =
-    userSendWindow.isBlocked ||
-    (userSendWindow.limit > 0 && userSendWindow.sentLast24h >= Math.max(1, Math.floor(userSendWindow.limit * 0.8)));
+  const gmailNearOrBlocked = sendWindowSenders.some(({ connected, window }) => connected &&
+    (window.isBlocked || (window.limit > 0 && window.quotaUsedLast24h >= Math.max(1, Math.floor(window.limit * 0.8)))));
   const hasFlaggedSequence = sequenceRows.some(
     (row) => row.needsAttention || row.isPausedRun || Boolean(row.dailyLimitBlock)
   );
@@ -881,7 +881,7 @@ export default async function OverviewCommandCenter() {
         </div>
 
         <aside className={styles.sideColumn}>
-          <SendWindowCard combined={userSendWindow} senders={sendWindowSenders} />
+          <SendWindowCard combined={primarySenderWindow} senders={sendWindowSenders} />
           <DiscoverLiveRefresh active={hasActiveDiscoverWork} items={activityItems} />
         </aside>
       </div>

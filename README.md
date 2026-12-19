@@ -186,7 +186,7 @@ Header with **Create Sequence** and **Import List**, then a four-cell summary st
 - Summary cells: **Active sequences**, **Sent (24h)**, **Needs attention**, **Lists ready**. The first three link into the Sequences dashboard with a preselected status filter; "Lists ready" links to Imports.
 - Recent sequences shows the **3** most recently updated sequences, with a client-side search over name and summary, plus row actions (view, pause/resume, relaunch, delete). "View all sequences" opens `/campaigns`.
 - The panel auto-refreshes every 4 seconds while a run is live and pauses while the tab is hidden.
-- The Gmail send-window card shows the rolling 24-hour usage for the combined user window plus the primary connected sender.
+- The Gmail send-window card shows the rolling 24-hour quota usage of the primary connected sender; each connected sender has an independent cap.
 - Recent activity is derived from domain tables (runs, imports, templates, Discover searches and expansions, historical contact lookups, confirmed delivery failures) — not from the admin audit console. Legacy lookup rows use neutral labels and open Discover.
 
 Metric → filter navigation:
@@ -369,11 +369,16 @@ Sendloom records a **confirmed send** — Gmail accepted the message — in the 
 
 ### Gmail rolling 24-hour cap
 
-- Default **450** confirmed sends per connected sender per rolling 24 hours; override with `GMAIL_DAILY_SEND_SAFETY_LIMIT`.
-- Rolling window, not a midnight reset: `resetAt` is the oldest counted send + 24 hours.
+- Default **450 chargeable Gmail submission attempts** per connected sender per rolling 24 hours; override with `GMAIL_DAILY_SEND_SAFETY_LIMIT`. This is Sendloom's safety budget, not Google's exact internal quota.
+- Gmail acceptance, direct recipient rejection, and uncertain submission timeouts use a slot. A later bounce, reply, or `Invalid` reclassification never restores one. Distinct retry attempts use distinct slots. Confirmed pre-submission authorization/rate-limit refusals, suppressed recipients, and local errors before the Gmail request do not use slots.
+- Example: 400 accepted emails + 50 Gmail submission rejections + 20 invalid addresses skipped before submission = **450 used**, **0 remaining**, and **400 confirmed sends** in delivery analytics.
+- Rolling window, not a midnight reset: `resetAt` is the oldest chargeable submission + 24 hours.
 - Hitting the cap pauses the `CampaignRun` with `progressSnapshot.pauseReason = "DAILY_SEND_LIMIT"` and `pauseResumesAt`. The in-flight recipient stays `PENDING`, never `FAILED`.
 - `resumeCampaignRunsBlockedByDailyLimit` releases those runs once the reset passes. Manual pauses are left alone.
-- A Redis sorted-set reservation guards the race between "decide to send" and "write the ledger row"; the DB ledger remains the source of truth.
+- `GmailSubmission` durably records each attempt immediately before the Gmail POST. Redis atomically reserves capacity and keeps a committed marker until a database reader sees that row; this closes the handoff race between workers. Pre-submission skips release their reservation. If Redis or the quota table is unavailable, sending pauses rather than making an unsafe DB-only reservation.
+- Campaign sends, BullMQ worker sends, and the `/api/send` test message all use this same per-sender budget.
+- `/api/send-window` includes each sender's window and an informational aggregate whose limit and remaining capacity are the sums of independent sender budgets.
+- `SendLedger` separately records Gmail-accepted messages for Sent and Analysis metrics. The deployment migration backfills accepted submissions with reliable original times; run `npx tsx scripts/reconcile-gmail-submissions.ts` for a dry-run report of older proven rejections, then `--apply` after review. No production database is contacted by this repository change.
 
 ### Gmail per-minute pacing
 
@@ -553,7 +558,8 @@ All operator endpoints require an authenticated, eligible, unrestricted session;
 | `SystemNotice` | Admin-authored operational content, UTC schedule/impact instants, IANA display zone, and delivery lifecycle |
 | `SystemNoticeRecipient` | One snapshotted account recipient per notice with claim lease, retry state, and Resend message id |
 | `AttachmentAsset` | Content-addressed attachment dedupe row, unique per `(userId, sha256, sizeBytes, contentType)` |
-| `SendLedger` | Source of truth for confirmed Gmail sends; backs the rolling 24-hour cap and Analysis |
+| `SendLedger` | Confirmed Gmail sends for Sent and Analysis metrics |
+| `GmailSubmission` | Durable chargeable attempt ledger for the rolling 24-hour safety budget |
 | `InboundReply` | Gmail reply matched back to a recipient job |
 | `ProviderEvent` | Normalized provider/tracking events (opens, clicks, webhook events) |
 | `Suppression` | Per-user suppressed address (unsubscribe, hard bounce, invalid, complaint, manual) |
@@ -640,7 +646,8 @@ Notable files:
 - `src/lib/legal-policies.ts` / `src/lib/legal-policy-notifications.ts` / `src/lib/legal-notice-email.ts` — policy registry, durable release processor, and Resend rendering/delivery
 - `src/lib/system-notice-notifications.ts` / `src/lib/system-notice-email.ts` — admin-authored operational notice processor and exact preview/delivery renderer
 - `src/components/otp-code-input.tsx` / `src/components/otp-verification-form.tsx` — shared accessible six-digit verification UI
-- `src/lib/daily-send-limit.ts` — rolling 24-hour window and confirmed-send reader
+- `src/lib/daily-send-limit.ts` — rolling 24-hour submission budget and separate confirmed-send reader
+- `src/services/gmail-submissions.ts` — durable attempt records and Redis reservation handoff
 - `src/services/attachment-assets.ts` — content-addressed attachment dedupe
 - `src/services/sequence-bounce-check.ts` / `sequence-bounce-monitor.ts` — manual and automatic delivery-health checks
 - `src/lib/gmail-dsn.ts` — DSN detection, parsing, and classification
@@ -681,7 +688,7 @@ Copy `.env.example` to `.env` and fill it in. Never commit real secrets.
 | `PRODUCT_UPDATE_PROCESSING_ENABLED` | Production product-update delivery | Admin Product Update email-broadcast flag; defaults to `false` and still requires both Node and Vercel Production |
 | `PRODUCT_UPDATE_BATCH_SIZE` | Optional | Product-update materialization and claim batch size; defaults to `25`, maximum `50` |
 | `PRODUCT_UPDATE_MAX_PER_RUN` | Optional | Maximum Product Update Resend attempts in one processor invocation; defaults to `50`, maximum `500` |
-| `GMAIL_DAILY_SEND_SAFETY_LIMIT` | Optional | Confirmed sends per sender per rolling 24h. Default `450` |
+| `GMAIL_DAILY_SEND_SAFETY_LIMIT` | Optional | Chargeable Gmail submissions per sender per rolling 24h. Default `450` |
 | `GMAIL_SENDS_PER_MINUTE` | Optional | Sends per minute per connected sender. Default `3`. Raise only with verified mailbox headroom |
 | `GMAIL_SENDER_CONCURRENCY` | Optional | Simultaneous Gmail sends. Default `2` |
 | `RESEND_WEBHOOK_SECRET` | Production, if the Resend webhook is enabled | HMAC secret for `/api/webhooks/resend`; outbound auth/legal delivery does not require the webhook |
@@ -958,7 +965,7 @@ The centered `/account` settings workspace has Account information, Connected Gm
 
 The additive `20261002120000_account_deletion_workflow` migration adds `User.deletedAt`, `AccountDeletionRequest`, and `AccountDeletionObject`. Account-only and full deletion use Sendloom's Resend account, never a connected Gmail sender, for farewell, request-received, and completion emails. Stable Resend idempotency keys guard retries. Failed email delivery does not restore deleted data. The account-only farewell address exists only in request memory after the tombstone update; full-deletion completion mail is attempted after private-data cleanup and before the account email is anonymized.
 
-The full purge removes private imports, rows, mappings, templates, sequences, runs, jobs, replies, suppressions, senders, SendLedger rows, attachment assets, user-specific notification receipts, Hunter searches, and private Discover searches, allocations, people, and companies. Its durable object manifest tracks import files, attachment objects, and profile photos for retry-safe R2/local deletion. Shared `DiscoverPublicPerson`, provider batches, legacy shared caches, title intelligence, global notices, and product updates remain. Audit/security events remain, with legacy actor-email rows and matching identity-bearing fields scrubbed; incident reports keep their pseudonym but lose reversible reporter references. The processor leaves failed requests in `FAILED` with the account disabled for admin retry. Audit logs cannot be selected for deletion.
+The full purge removes private imports, rows, mappings, templates, sequences, runs, jobs, replies, suppressions, senders, `SendLedger` and `GmailSubmission` rows, attachment assets, user-specific notification receipts, Hunter searches, and private Discover searches, allocations, people, and companies. Its durable object manifest tracks import files, attachment objects, and profile photos for retry-safe R2/local deletion. Shared `DiscoverPublicPerson`, provider batches, legacy shared caches, title intelligence, global notices, and product updates remain. Audit/security events remain, with legacy actor-email rows and matching identity-bearing fields scrubbed; incident reports keep their pseudonym but lose reversible reporter references. The processor leaves failed requests in `FAILED` with the account disabled for admin retry. Audit logs cannot be selected for deletion.
 
 Routes: `GET/POST /api/account/deletion`, `POST /api/account/deletion/cancel`, `GET /api/admin/deletion-requests`, `GET /api/admin/deletion-requests/[id]`, `POST /api/admin/deletion-requests/[id]/approve`, and `POST /api/admin/deletion-requests/[id]/reject`. Mutations use the existing CSRF middleware and rate limits; admin routes use `requireAdminApiUser`.
 
