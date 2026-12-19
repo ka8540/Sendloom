@@ -213,7 +213,7 @@ The operator overview lives at `/workspace` and is rendered by the `OverviewComm
 
 Layout, top to bottom:
 
-1. **Page header** — title "Overview", subtitle "Here's what's happening with your outreach.", and two actions: **Create Sequence** (`/campaigns`) and **Import List** (`/imports`).
+1. **Page header** — title "Overview", subtitle "Here's what's happening with your outreach.", and two actions: **Discover People** (`/prospects`) and **View Analytics** (`/analysis`).
 2. **Summary strip** — four cells split by hairlines, each a link:
 
    | Cell | Value | Meaning | Links to |

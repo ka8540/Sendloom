@@ -5,13 +5,13 @@ import type { CampaignStatus, RecipientJobStatus, RunStatus } from "@prisma/clie
 import {
   Activity,
   ArrowRight,
+  ChartNoAxesCombined,
   CirclePlus,
   FileText,
   FileUp,
-  Plus,
   Send,
   TriangleAlert,
-  Upload,
+  UserRoundSearch,
   UsersRound
 } from "lucide-react";
 
@@ -749,13 +749,13 @@ export default async function OverviewCommandCenter() {
           <p className={styles.pageSubtitle}>Here’s what’s happening with your outreach.</p>
         </div>
         <div className={styles.pageActions}>
-          <Link href="/campaigns" className={styles.primaryAction}>
-            <Plus aria-hidden="true" />
-            <span>Create Sequence</span>
+          <Link href="/prospects" className={styles.primaryAction}>
+            <UserRoundSearch aria-hidden="true" />
+            <span>Discover People</span>
           </Link>
-          <Link href="/imports" className={styles.secondaryAction}>
-            <Upload aria-hidden="true" />
-            <span>Import List</span>
+          <Link href="/analysis" className={styles.secondaryAction}>
+            <ChartNoAxesCombined aria-hidden="true" />
+            <span>View Analytics</span>
           </Link>
         </div>
       </header>

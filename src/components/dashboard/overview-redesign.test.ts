@@ -60,9 +60,9 @@ describe("Page header (#8, #9, #10)", () => {
     expect(CENTER_CSS).not.toMatch(/font-size: clamp\(2\.75rem/);
   });
 
-  it("Create Sequence and Import List are visibly rounded pills with preserved routes", () => {
-    expect(CENTER).toMatch(/href="\/campaigns" className=\{styles\.primaryAction\}[\s\S]{0,160}Create Sequence/);
-    expect(CENTER).toMatch(/href="\/imports" className=\{styles\.secondaryAction\}[\s\S]{0,160}Import List/);
+  it("Discover People and View Analytics are rounded pills with the existing destination routes", () => {
+    expect(CENTER).toMatch(/href="\/prospects" className=\{styles\.primaryAction\}[\s\S]{0,160}Discover People/);
+    expect(CENTER).toMatch(/href="\/analysis" className=\{styles\.secondaryAction\}[\s\S]{0,160}View Analytics/);
     const shared = cssRule(CENTER_CSS, ".primaryAction,");
     expect(shared).toContain("border-radius: 999px");
     // No gradient, glow, or scale animation on the page actions.

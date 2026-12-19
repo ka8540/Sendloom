@@ -181,7 +181,7 @@ Challenges expire after 10 minutes, allow at most five incorrect attempts, are c
 
 ### Overview — `/workspace`
 
-Header with **Create Sequence** and **Import List**, then a four-cell summary strip, quick actions, a recent-sequences preview, the Gmail send-window card, and a recent-activity feed.
+Header with **Discover People** and **View Analytics**, then a four-cell summary strip, quick actions, a recent-sequences preview, the Gmail send-window card, and a recent-activity feed.
 
 - Summary cells: **Active sequences**, **Sent (24h)**, **Needs attention**, **Lists ready**. The first three link into the Sequences dashboard with a preselected status filter; "Lists ready" links to Imports.
 - Recent sequences shows the **4** most recently updated sequences, with a client-side search over name and summary, plus row actions (view, pause/resume, relaunch, delete). "View all sequences" opens `/campaigns`.
