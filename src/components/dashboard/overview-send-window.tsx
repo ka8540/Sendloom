@@ -19,7 +19,7 @@ type SendTone = "ok" | "near" | "blocked" | "paused";
 function resolveSendTone(window: DailySendWindow): SendTone {
   if (!window.ledgerAvailable) return "paused";
   if (window.isBlocked) return "blocked";
-  if (window.limit > 0 && window.sentLast24h >= Math.max(1, Math.floor(window.limit * 0.8))) return "near";
+  if (window.limit > 0 && window.quotaUsedLast24h >= Math.max(1, Math.floor(window.limit * 0.8))) return "near";
   return "ok";
 }
 
@@ -58,12 +58,12 @@ function GoogleIcon() {
 export function SendWindowCard({ combined, senders }: { combined: DailySendWindow; senders: SendWindowSender[] }) {
   const tone = resolveSendTone(combined);
   const usedPercent =
-    combined.limit > 0 ? Math.min(100, Math.round((combined.sentLast24h / combined.limit) * 100)) : 0;
+    combined.limit > 0 ? Math.min(100, Math.round((combined.quotaUsedLast24h / combined.limit) * 100)) : 0;
   const connected = senders.filter((sender) => sender.connected);
   const primary = connected[0] ?? null;
   const extraSenders = Math.max(0, connected.length - 1);
-  const oldestExpiry = combined.oldestCountedSendAt
-    ? new Date(new Date(combined.oldestCountedSendAt).getTime() + 24 * 60 * 60 * 1000).toISOString()
+  const oldestExpiry = combined.oldestCountedSubmissionAt
+    ? new Date(new Date(combined.oldestCountedSubmissionAt).getTime() + 24 * 60 * 60 * 1000).toISOString()
     : null;
 
   return (
@@ -78,10 +78,10 @@ export function SendWindowCard({ combined, senders }: { combined: DailySendWindo
       {combined.ledgerAvailable ? (
         <>
           <p className={styles.sendValue}>
-            {combined.sentLast24h.toLocaleString()}
+            {combined.quotaUsedLast24h.toLocaleString()}
             <span className={styles.sendValueOf}> / {combined.limit.toLocaleString()}</span>
           </p>
-          <p className={styles.sendUnit}>sent · rolling 24h</p>
+          <p className={styles.sendUnit}>quota used · rolling 24h</p>
 
           <div className={styles.sendVisual}>
             <div
@@ -90,8 +90,8 @@ export function SendWindowCard({ combined, senders }: { combined: DailySendWindo
               role="progressbar"
               aria-valuemin={0}
               aria-valuemax={combined.limit}
-              aria-valuenow={combined.sentLast24h}
-              aria-label={`${combined.sentLast24h.toLocaleString()} of ${combined.limit.toLocaleString()} sends used`}
+              aria-valuenow={combined.quotaUsedLast24h}
+              aria-label={`${combined.quotaUsedLast24h.toLocaleString()} of ${combined.limit.toLocaleString()} quota slots used`}
             >
               <span className={styles.sendMeterFill} style={{ width: `${usedPercent}%` }} />
             </div>
@@ -107,7 +107,7 @@ export function SendWindowCard({ combined, senders }: { combined: DailySendWindo
                 Resets from <LocalDateTime value={oldestExpiry} variant="time" />
               </p>
             ) : (
-              <p className={styles.sendReset}>No sends in the last 24h</p>
+              <p className={styles.sendReset}>No chargeable submissions in the last 24h</p>
             )}
           </div>
         </>

@@ -391,10 +391,10 @@ describe("dashboard page structure (#1, #2, #3, #12)", () => {
     // the send-window ledger, scheduled from queued runs — no invented values.
     expect(PAGE).toContain("countSequenceFilters");
     expect(PAGE).toContain("prisma.inboundReply.count");
-    expect(PAGE).toContain("getGmailDailySendWindow");
+    expect(PAGE).toContain("getConfirmedSendsLast24h");
     expect(PAGE).toContain('status: { in: ["QUEUED", "WAITING_FOR_SLOT"] }');
     // The send count degrades gracefully when the ledger is unavailable.
-    expect(PAGE).toContain('sendWindow.ledgerAvailable ? countFormatter.format(sendWindow.sentLast24h) : "—"');
+    expect(PAGE).toContain('confirmedSends.ledgerAvailable ? countFormatter.format(confirmedSends.count) : "—"');
   });
 
   it("no side inspector and no giant cards on the list page (#12)", () => {

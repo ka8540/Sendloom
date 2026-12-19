@@ -40,6 +40,7 @@ import { getRedis } from "@/lib/redis";
 import { isManuallyRetriableFailedJob } from "@/lib/retry-eligibility";
 import { classifySendFailure, getNextRetryAt, isRetryableFailure, MAX_RETRY_ATTEMPTS } from "@/lib/retry-policy";
 import { recordSendOnLedger } from "@/services/send-ledger";
+import { gmailSubmissionFailureOutcome, settleGmailSubmission, startGmailSubmission } from "@/services/gmail-submissions";
 import { getNextRunDate, normalizeScheduleRule } from "@/lib/schedule";
 import { getSystemHealth } from "@/lib/system-health";
 import { extractTemplateVariables, renderTemplate, renderTemplateContent, type TemplateFormat } from "@/lib/templates";
@@ -1835,6 +1836,8 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
     let activeReservationId: string | null = null;
     let submitting = false;
     let accepted = false;
+    let submissionRecorded = false;
+    let attemptId: string | null = null;
 
     // MANDATORY final guard: re-check live suppression immediately before the
     // Gmail call. An address confirmed as a hard bounce (or unsubscribed/
@@ -1942,8 +1945,21 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
         return { processed: false, rateLimited: false };
       }
       submitting = true;
+      attemptId = rfcMessageId;
       const response = await sendEmail({
         rfcMessageId,
+        onSubmissionStart: async () => {
+          await startGmailSubmission({
+            scope,
+            reservationId: activeReservationId!,
+            attemptId: rfcMessageId,
+            campaignId: latestJob.campaignRun.campaignId,
+            campaignRunId: latestJob.campaignRunId,
+            recipientJobId: latestJob.id
+          });
+          submissionRecorded = true;
+          activeReservationId = null;
+        },
         from: `${sender.name} <${sender.fromEmail}>`,
         to: latestJob.recipientEmail,
         subject: latestJob.subject,
@@ -1956,6 +1972,7 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
       });
 
       accepted = true;
+      await settleGmailSubmission(rfcMessageId, "ACCEPTED");
       await markRecipientAttempt({
         jobId: latestJob.id,
         status: "SENT",
@@ -1969,7 +1986,8 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
         campaignId: latestJob.campaignRun.campaignId,
         campaignRunId: latestJob.campaignRunId,
         recipientJobId: latestJob.id,
-        messageId: response.data?.id ?? null
+        messageId: response.data?.id ?? null,
+        attemptId: rfcMessageId
       });
       activeReservationId = null;
 
@@ -1981,6 +1999,9 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
       // An accepted message must never be sent again because bookkeeping failed.
       if (accepted) throw caught;
       const error = !submitting ? new DeliveryStageError(caught instanceof Error ? caught.message : String(caught), "pre-send") : caught;
+      if (submissionRecorded && attemptId) {
+        await settleGmailSubmission(attemptId, gmailSubmissionFailureOutcome(error));
+      }
       if (activeReservationId) {
         await releaseSendReservation(scope, activeReservationId);
         activeReservationId = null;

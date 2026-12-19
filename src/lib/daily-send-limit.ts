@@ -1,5 +1,3 @@
-import type { RecipientJobStatus } from "@prisma/client";
-
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { getRedis } from "@/lib/redis";
@@ -7,7 +5,6 @@ import { isMissingSendLedgerTableError, warnMissingSendLedgerTable } from "@/lib
 
 export const ROLLING_WINDOW_MS = 24 * 60 * 60 * 1000;
 const RESERVATION_PREFIX = "gmail-daily-send-window";
-const SUCCESSFUL_RECIPIENT_STATUSES: RecipientJobStatus[] = ["SENT", "OPENED", "CLICKED"];
 
 export type DailySendLimitScope = {
   userId?: string | null;
@@ -16,12 +13,15 @@ export type DailySendLimitScope = {
 
 export type DailySendWindow = {
   limit: number;
+  /** Legacy API alias for quotaUsedLast24h. */
   sentLast24h: number;
+  quotaUsedLast24h: number;
   remaining: number;
   isBlocked: boolean;
   ledgerAvailable: boolean;
   resetAt: string | null;
   oldestCountedSendAt: string | null;
+  oldestCountedSubmissionAt: string | null;
   windowStart: string;
   windowEnd: string;
 };
@@ -39,6 +39,34 @@ export type ReservationResult =
 
 export function getDailySendLimit() {
   return env.GMAIL_DAILY_SEND_SAFETY_LIMIT;
+}
+
+/** Informational total across independent sender budgets; never used to authorize a send. */
+export function aggregateSenderWindows(windows: DailySendWindow[]): DailySendWindow {
+  const now = new Date();
+  const used = windows.reduce((total, window) => total + window.quotaUsedLast24h, 0);
+  const available = windows.every((window) => window.ledgerAvailable);
+  const oldest = minDate(windows.flatMap((window) => {
+    const at = parseDate(window.oldestCountedSubmissionAt);
+    return at ? [at] : [];
+  }));
+  const reset = minDate(windows.flatMap((window) => {
+    const at = parseDate(window.resetAt);
+    return at ? [at] : [];
+  }));
+  return {
+    limit: windows.length * getDailySendLimit(),
+    sentLast24h: used,
+    quotaUsedLast24h: used,
+    remaining: available ? windows.reduce((total, window) => total + window.remaining, 0) : 0,
+    isBlocked: windows.length > 0 && windows.every((window) => window.isBlocked),
+    ledgerAvailable: available,
+    resetAt: reset?.toISOString() ?? null,
+    oldestCountedSendAt: oldest?.toISOString() ?? null,
+    oldestCountedSubmissionAt: oldest?.toISOString() ?? null,
+    windowStart: new Date(now.getTime() - ROLLING_WINDOW_MS).toISOString(),
+    windowEnd: now.toISOString()
+  };
 }
 
 function getScopeKey(scope: DailySendLimitScope) {
@@ -78,7 +106,6 @@ function buildLegacyRecipientWhere(scope: DailySendLimitScope, excludedRecipient
     : { userId: scope.userId ?? undefined };
 
   return {
-    status: { in: SUCCESSFUL_RECIPIENT_STATUSES },
     providerMessageId: { not: null },
     ...(excludedRecipientJobIds.length > 0 ? { id: { notIn: excludedRecipientJobIds } } : {}),
     campaignRun: {
@@ -111,17 +138,17 @@ function getRecipientConfirmedSendAt(metadata: unknown) {
   }
 
   const record = metadata as Record<string, unknown>;
-  return parseDate(record.resolvedAt) ?? parseDate(record.sentAt) ?? parseDate(record.lastAttemptAt);
+  return parseDate(record.resolvedAt) ?? parseDate(record.sentAt);
 }
 
 type ConfirmedSend = {
+  id: string;
   sentAt: Date;
   campaignId: string | null;
 };
 
-// The single confirmed-send reader behind both the rolling-window count and
-// the per-sequence "sent in the last 24h" lookup, so the Overview metric and
-// the Sequences filter can never disagree about what counts as a send.
+// Confirmed-send analytics and the historical accepted-send quota fallback.
+// Current recipient status is mutable and must never determine either count.
 async function collectConfirmedSends(
   scope: DailySendLimitScope,
   since: Date
@@ -150,15 +177,16 @@ async function collectConfirmedSends(
           .filter((recipientJobId): recipientJobId is string => Boolean(recipientJobId))
       )
     ];
-    const successfulLedgerRecipientSendAts =
-      ledgerRecipientJobIds.length > 0
+    const legacyLedgerIds = ledgerEntries
+      .filter((entry) => entry.id.startsWith("legacy_") && entry.recipientJobId)
+      .map((entry) => entry.recipientJobId as string);
+    const legacyLedgerRecipientSendAts =
+      legacyLedgerIds.length > 0
         ? new Map(
             (
               await prisma.recipientJob.findMany({
                 where: {
-                  id: { in: ledgerRecipientJobIds },
-                  status: { in: SUCCESSFUL_RECIPIENT_STATUSES },
-                  providerMessageId: { not: null }
+                  id: { in: legacyLedgerIds }
                 },
                 select: { id: true, metadata: true }
               })
@@ -166,34 +194,25 @@ async function collectConfirmedSends(
           )
         : new Map<string, Date | null>();
     const ledgerSends = ledgerEntries.flatMap<ConfirmedSend>((entry) => {
-      const at = (sentAt: Date): ConfirmedSend[] => [{ sentAt, campaignId: entry.campaignId }];
+      const at = (sentAt: Date): ConfirmedSend[] => [{ id: entry.id, sentAt, campaignId: entry.campaignId }];
 
       if (!entry.messageId) {
         return [];
       }
 
-      if (!entry.recipientJobId) {
+      if (!entry.id.startsWith("legacy_")) {
         return at(entry.sentAt);
       }
-
-      if (!successfulLedgerRecipientSendAts.has(entry.recipientJobId)) {
-        return [];
-      }
-
-      const recipientSendAt = successfulLedgerRecipientSendAts.get(entry.recipientJobId);
-      if (recipientSendAt) {
-        return at(recipientSendAt);
-      }
-
-      return entry.id.startsWith("legacy_") ? [] : at(entry.sentAt);
+      const recipientSendAt = entry.recipientJobId ? legacyLedgerRecipientSendAts.get(entry.recipientJobId) : null;
+      return recipientSendAt ? at(recipientSendAt) : [];
     });
     const legacyRecipients = await prisma.recipientJob.findMany({
       where: buildLegacyRecipientWhere(scope, ledgerRecipientJobIds),
-      select: { metadata: true, campaignRun: { select: { campaignId: true } } }
+      select: { id: true, metadata: true, campaignRun: { select: { campaignId: true } } }
     });
     const legacySends = legacyRecipients.flatMap<ConfirmedSend>((recipient) => {
       const sentAt = getRecipientConfirmedSendAt(recipient.metadata);
-      return sentAt ? [{ sentAt, campaignId: recipient.campaignRun?.campaignId ?? null }] : [];
+      return sentAt ? [{ id: `recipient:${recipient.id}`, sentAt, campaignId: recipient.campaignRun?.campaignId ?? null }] : [];
     });
 
     return {
@@ -212,17 +231,56 @@ async function collectConfirmedSends(
 
 async function readDbCount(scope: DailySendLimitScope, since: Date) {
   const { sends, ledgerAvailable } = await collectConfirmedSends(scope, since);
+  if (!ledgerAvailable || !isScopeAddressable(scope)) {
+    return { count: 0, oldest: null, ledgerAvailable };
+  }
 
-  return {
-    count: sends.length,
-    oldest: minDate(sends.map((send) => send.sentAt)),
-    ledgerAvailable
-  };
+  try {
+    const submissions = await prisma.gmailSubmission.findMany({
+      where: {
+        ...(scope.senderProfileId
+          ? { senderProfileId: scope.senderProfileId }
+          : { userId: scope.userId ?? undefined }),
+        OR: [
+          { submittedAt: { gte: since } },
+          // A Gmail response can arrive just after the original attempt has
+          // aged out. Keep its linked SendLedger row from re-aging that slot.
+          { sendLedgerId: { in: sends.map((send) => send.id) } }
+        ]
+      },
+      select: { attemptId: true, submittedAt: true, chargeable: true, sendLedgerId: true }
+    });
+    const representedLedgerIds = new Set(submissions.flatMap((entry) => entry.sendLedgerId ? [entry.sendLedgerId] : []));
+    const chargeableTimes = submissions.filter((entry) => entry.chargeable && entry.submittedAt >= since)
+      .map((entry) => entry.submittedAt);
+    // Backward compatibility while old accepted sends are reconciled. The
+    // original ledger timestamp is immutable; current recipient status is not.
+    const unmatchedConfirmedTimes = sends
+      .filter((send) => !representedLedgerIds.has(send.id))
+      .map((send) => send.sentAt);
+    const times = [...chargeableTimes, ...unmatchedConfirmedTimes];
+    return { count: times.length, oldest: minDate(times), ledgerAvailable: true,
+      knownAttemptIds: submissions.map((entry) => entry.attemptId) };
+  } catch (error) {
+    // Deployment must migrate before enabling this code. Fail closed instead
+    // of silently using an incomplete quota source.
+    if (isMissingSendLedgerTableError(error) ||
+      (typeof error === "object" && error !== null && "code" in error && error.code === "P2021")) {
+      return { count: 0, oldest: null, ledgerAvailable: false };
+    }
+    throw error;
+  }
+}
+
+/** Accepted Gmail sends for delivery analytics, independent of quota use. */
+export async function getConfirmedSendsLast24h(scope: DailySendLimitScope) {
+  const { sends, ledgerAvailable } = await collectConfirmedSends(scope, new Date(Date.now() - ROLLING_WINDOW_MS));
+  return { count: sends.length, ledgerAvailable };
 }
 
 /**
  * Campaign ids that have at least one confirmed send since `since`, read from
- * the same ledger the rolling send-window count uses. Sends that predate
+ * the confirmed-send ledger. Sends that predate
  * campaign attribution (no campaignId on the ledger row) are simply absent.
  */
 export async function listCampaignIdsWithConfirmedSendsSince(
@@ -236,14 +294,21 @@ export async function listCampaignIdsWithConfirmedSendsSince(
 
 /**
  * Returns the current rolling 24-hour Gmail send window for the given scope.
- * The DB ledger is the source of truth; Redis reservations only guard the
- * race window between "decide to send" and "ledger write".
+ * GmailSubmission is the source of truth for new attempts; unmatched historical
+ * accepted rows remain a fallback. Redis guards the cross-worker handoff.
  */
 export async function getGmailDailySendWindow(scope: DailySendLimitScope): Promise<DailySendWindow> {
-  const limit = getDailySendLimit();
   const now = new Date();
   const windowStart = new Date(now.getTime() - ROLLING_WINDOW_MS);
-  const { count, oldest, ledgerAvailable } = await readDbCount(scope, windowStart);
+  return buildDailySendWindow(await readDbCount(scope, windowStart), now);
+}
+
+function buildDailySendWindow(
+  { count, oldest, ledgerAvailable }: Awaited<ReturnType<typeof readDbCount>>,
+  now: Date
+): DailySendWindow {
+  const limit = getDailySendLimit();
+  const windowStart = new Date(now.getTime() - ROLLING_WINDOW_MS);
 
   const sentLast24h = count;
   const isBlocked = ledgerAvailable && sentLast24h >= limit;
@@ -253,11 +318,13 @@ export async function getGmailDailySendWindow(scope: DailySendLimitScope): Promi
   return {
     limit,
     sentLast24h,
+    quotaUsedLast24h: sentLast24h,
     remaining,
     isBlocked,
     ledgerAvailable,
     resetAt,
     oldestCountedSendAt: oldest?.toISOString() ?? null,
+    oldestCountedSubmissionAt: oldest?.toISOString() ?? null,
     windowStart: windowStart.toISOString(),
     windowEnd: now.toISOString()
   };
@@ -265,11 +332,11 @@ export async function getGmailDailySendWindow(scope: DailySendLimitScope): Promi
 
 /**
  * Atomically reserve one send slot in Redis. Concurrency-safe across worker
- * processes. The reservation is short-lived — `recordSendOnLedger` removes it
- * once the DB ledger entry is written (the ledger then carries the count).
+ * processes. A committed Redis marker bridges the moment when a durable
+ * submission exists but another worker's database snapshot predates it.
  *
- * Falls back to a DB-only window check if Redis is unavailable, so we never
- * silently over-send when caches drop.
+ * Fails closed if Redis is unavailable; a DB-only check cannot serialize
+ * concurrent workers.
  */
 export async function reserveSendCapacity(scope: DailySendLimitScope): Promise<ReservationResult> {
   const limit = getDailySendLimit();
@@ -277,7 +344,9 @@ export async function reserveSendCapacity(scope: DailySendLimitScope): Promise<R
     return { allowed: true, reservationId: "noop", remaining: Number.POSITIVE_INFINITY };
   }
 
-  const window = await getGmailDailySendWindow(scope);
+  const nowForRead = new Date();
+  const read = await readDbCount(scope, new Date(nowForRead.getTime() - ROLLING_WINDOW_MS));
+  const window = buildDailySendWindow(read, nowForRead);
   if (!window.ledgerAvailable) {
     return { allowed: false, window };
   }
@@ -300,7 +369,9 @@ export async function reserveSendCapacity(scope: DailySendLimitScope): Promise<R
     // ZADD member must be unique so concurrent reservations don't collide.
     const reservationId = `r:${now}:${Math.random().toString(36).slice(2)}`;
 
-    // Lua script: trim, count, conditionally add. Returns [allowed, count].
+    // Any committed Redis marker already visible in the DB snapshot can be
+    // removed atomically with the capacity check. A marker committed *after*
+    // the DB read remains and protects the handoff from a stale snapshot.
     const script = `
       local key = KEYS[1]
       local cutoff = tonumber(ARGV[1])
@@ -310,6 +381,7 @@ export async function reserveSendCapacity(scope: DailySendLimitScope): Promise<R
       local dbCount = tonumber(ARGV[5])
       local ttl = tonumber(ARGV[6])
       redis.call('ZREMRANGEBYSCORE', key, 0, cutoff)
+      for i = 7, #ARGV do redis.call('ZREM', key, 'c:' .. ARGV[i]) end
       local reserved = redis.call('ZCARD', key)
       local total = reserved + dbCount
       if total >= cap then
@@ -330,7 +402,8 @@ export async function reserveSendCapacity(scope: DailySendLimitScope): Promise<R
       String(now),
       String(limit),
       String(dbCount),
-      String(ttlSeconds)
+      String(ttlSeconds),
+      ...(read.knownAttemptIds ?? [])
     )) as [number, number];
 
     const allowed = result[0] === 1;
@@ -348,23 +421,33 @@ export async function reserveSendCapacity(scope: DailySendLimitScope): Promise<R
     };
   } catch (error) {
     if (process.env.NODE_ENV !== "test") {
-      console.warn("[daily-send-limit] Redis reservation failed; falling back to DB count.", error);
+      console.warn("[daily-send-limit] Redis reservation failed; pausing Gmail sends.", error);
     }
 
-    if (window.sentLast24h >= limit) {
-      return { allowed: false, window };
-    }
-
-    return {
-      allowed: true,
-      reservationId: "fallback",
-      remaining: Math.max(0, limit - window.sentLast24h)
-    };
+    // A DB-only check cannot serialize multiple workers, so fail closed.
+    return { allowed: false, window: { ...window, ledgerAvailable: false, remaining: 0 } };
   }
 }
 
+/** Atomically hand a Redis reservation to a committed marker until DB readers see it. */
+export async function commitSendReservation(scope: DailySendLimitScope, reservationId: string, attemptId: string, submittedAt: Date) {
+  if (!isScopeAddressable(scope) || reservationId === "noop") return;
+  const redis = getRedis();
+  const key = getReservationRedisKey(scope);
+  const script = `
+    if not redis.call('ZSCORE', KEYS[1], ARGV[1]) then return 0 end
+    redis.call('ZREM', KEYS[1], ARGV[1])
+    redis.call('ZADD', KEYS[1], ARGV[2], 'c:' .. ARGV[3])
+    redis.call('EXPIRE', KEYS[1], ARGV[4])
+    return 1
+  `;
+  const committed = await redis.eval(script, 1, key, reservationId, String(submittedAt.getTime()), attemptId,
+    String(Math.ceil(ROLLING_WINDOW_MS / 1000) + 60));
+  if (committed !== 1) throw new Error("Gmail safety reservation expired before submission.");
+}
+
 export async function releaseSendReservation(scope: DailySendLimitScope, reservationId: string) {
-  if (!reservationId || reservationId === "noop" || reservationId === "fallback") {
+  if (!reservationId || reservationId === "noop") {
     return;
   }
 

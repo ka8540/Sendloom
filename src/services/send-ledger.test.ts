@@ -66,4 +66,16 @@ describe("recordSendOnLedger", () => {
 
     expect(releaseSendReservationMock).not.toHaveBeenCalled();
   });
+
+  it("uses a stable ledger ID and ignores duplicate accepted-send bookkeeping", async () => {
+    const args = { scope: { userId: "user_1", senderProfileId: "sender_1" }, attemptId: "<one@example.com>", messageId: "gmail_1" };
+    await recordSendOnLedger(args);
+    const firstId = sendLedgerCreateMock.mock.calls[0][0].data.id;
+    expect(firstId).toMatch(/^gmail_[0-9a-f]{64}$/);
+    sendLedgerCreateMock.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("duplicate", {
+      code: "P2002", clientVersion: "test"
+    }));
+    await expect(recordSendOnLedger(args)).resolves.toBeUndefined();
+    expect(sendLedgerCreateMock.mock.calls[1][0].data.id).toBe(firstId);
+  });
 });

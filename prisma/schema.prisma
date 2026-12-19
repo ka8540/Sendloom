@@ -778,6 +778,26 @@ model SendLedger {
   @@index([recipientJobId])
 }
 
+// One row per Gmail API submission attempt. This is the safety budget ledger;
+// SendLedger remains the separate confirmed-send analytics source.
+model GmailSubmission {
+  attemptId       String   @id
+  userId          String?
+  senderProfileId String
+  campaignId      String?
+  campaignRunId   String?
+  recipientJobId  String?
+  sendLedgerId    String?  @unique
+  submittedAt     DateTime
+  outcome         String   @default("UNCERTAIN")
+  chargeable      Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  @@index([senderProfileId, chargeable, submittedAt])
+  @@index([userId, chargeable, submittedAt])
+  @@index([recipientJobId])
+}
+
 model AuditLog {
   id          String   @id @default(cuid())
   actorUserId String?

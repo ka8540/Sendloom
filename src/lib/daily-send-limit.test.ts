@@ -1,343 +1,250 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@prisma/client";
 
-const { sendLedgerMock, recipientJobMock, redisEvalMock, redisZremMock } = vi.hoisted(() => ({
-  sendLedgerMock: {
-    findMany: vi.fn()
-  },
-  recipientJobMock: {
-    findMany: vi.fn()
-  },
+const { sendLedgerMock, gmailSubmissionMock, recipientJobMock, redisEvalMock, redisZremMock } = vi.hoisted(() => ({
+  sendLedgerMock: { findMany: vi.fn() },
+  gmailSubmissionMock: { findMany: vi.fn() },
+  recipientJobMock: { findMany: vi.fn() },
   redisEvalMock: vi.fn(),
   redisZremMock: vi.fn()
 }));
 
-vi.mock("@/lib/env", () => ({
-  env: {
-    GMAIL_DAILY_SEND_SAFETY_LIMIT: 3
-  }
-}));
-
-vi.mock("@/lib/db", () => ({
-  prisma: {
-    sendLedger: sendLedgerMock,
-    recipientJob: recipientJobMock
-  }
-}));
-
-vi.mock("@/lib/redis", () => ({
-  getRedis: () => ({
-    eval: redisEvalMock,
-    zrem: redisZremMock
-  })
-}));
+vi.mock("@/lib/env", () => ({ env: { GMAIL_DAILY_SEND_SAFETY_LIMIT: 3 } }));
+vi.mock("@/lib/db", () => ({ prisma: {
+  sendLedger: sendLedgerMock,
+  gmailSubmission: gmailSubmissionMock,
+  recipientJob: recipientJobMock
+} }));
+vi.mock("@/lib/redis", () => ({ getRedis: () => ({ eval: redisEvalMock, zrem: redisZremMock }) }));
 
 import {
+  aggregateSenderWindows,
+  getConfirmedSendsLast24h,
+  commitSendReservation,
   getGmailDailySendWindow,
+  listCampaignIdsWithConfirmedSendsSince,
   reserveSendCapacity,
   ROLLING_WINDOW_MS
 } from "@/lib/daily-send-limit";
 
 const SCOPE = { userId: "user_1", senderProfileId: "sender_1" };
+const recent = () => new Date(Date.now() - 60_000);
+const expired = () => new Date(Date.now() - ROLLING_WINDOW_MS - 60_000);
 
-type MockLedgerEntry = { id: string; sentAt: Date; messageId: string | null; recipientJobId: string | null };
-type MockRecipient = { id?: string; metadata: Record<string, string | null> | null };
-
-function recentDate(offsetMs = 60_000) {
-  return new Date(Date.now() - ROLLING_WINDOW_MS + offsetMs);
+function entry(id: string, sentAt = recent(), recipientJobId: string | null = null) {
+  return { id, sentAt, messageId: `message_${id}`, recipientJobId, campaignId: "campaign_1" };
 }
-
-function expiredDate(offsetMs = 60_000) {
-  return new Date(Date.now() - ROLLING_WINDOW_MS - offsetMs);
+function submission(id: string, submittedAt = recent(), chargeable = true, sendLedgerId: string | null = null) {
+  return { attemptId: id, submittedAt, chargeable, sendLedgerId };
 }
-
-function ledgerEntries(count: number, oldest = new Date()): MockLedgerEntry[] {
-  return Array.from({ length: count }, (_, index) => ({
-    id: `ledger_${index}`,
-    sentAt: index === 0 ? oldest : new Date(oldest.getTime() + index * 1000),
-    messageId: `message_${index}`,
-    recipientJobId: `job_${index}`
-  }));
-}
-
-function mockDbCount({
-  ledger = [],
-  successfulLedgerRecipientJobIds,
-  successfulLedgerRecipients,
-  legacySendAts = []
+function mockWindow({
+  ledger = [], submissions = [], legacyLedgerRecipients = [], legacyRecipients = []
 }: {
-  ledger?: MockLedgerEntry[];
-  successfulLedgerRecipientJobIds?: string[];
-  successfulLedgerRecipients?: MockRecipient[];
-  legacySendAts?: Date[];
-}) {
-  const defaultSuccessfulLedgerRecipients = ledger
-    .filter((entry) => entry.recipientJobId)
-    .map((entry) => ({
-      id: entry.recipientJobId as string,
-      metadata: { resolvedAt: entry.sentAt.toISOString() }
-    }));
+  ledger?: ReturnType<typeof entry>[];
+  submissions?: ReturnType<typeof submission>[];
+  legacyLedgerRecipients?: { id: string; metadata: Record<string, string> }[];
+  legacyRecipients?: { id: string; metadata: Record<string, string>; campaignRun: { campaignId: string } }[];
+} = {}) {
   sendLedgerMock.findMany.mockResolvedValueOnce(ledger);
-  if (defaultSuccessfulLedgerRecipients.length > 0) {
-    recipientJobMock.findMany.mockResolvedValueOnce(
-      successfulLedgerRecipients ??
-        (successfulLedgerRecipientJobIds
-          ? defaultSuccessfulLedgerRecipients.filter((recipient) =>
-              successfulLedgerRecipientJobIds.includes(recipient.id ?? "")
-            )
-          : defaultSuccessfulLedgerRecipients)
-    );
+  if (ledger.some((item) => item.id.startsWith("legacy_") && item.recipientJobId)) {
+    recipientJobMock.findMany.mockResolvedValueOnce(legacyLedgerRecipients);
   }
-  recipientJobMock.findMany.mockResolvedValueOnce(
-    legacySendAts.map((sendAt) => ({
-      metadata: { resolvedAt: sendAt.toISOString() }
-    }))
-  );
+  recipientJobMock.findMany.mockResolvedValueOnce(legacyRecipients);
+  gmailSubmissionMock.findMany.mockResolvedValueOnce(submissions);
 }
-
-function missingSendLedgerError() {
-  return new Prisma.PrismaClientKnownRequestError("The table `public.SendLedger` does not exist.", {
-    code: "P2021",
-    clientVersion: "test",
-    meta: { table: "public.SendLedger" }
+function missingTable(table: string) {
+  return new Prisma.PrismaClientKnownRequestError(`The table public.${table} does not exist`, {
+    code: "P2021", clientVersion: "test", meta: { table: `public.${table}` }
   });
 }
 
-beforeEach(() => {
-  vi.resetAllMocks();
-});
+beforeEach(() => { vi.resetAllMocks(); });
 
-describe("getGmailDailySendWindow", () => {
-  it("reports zero sends and is not blocked when nothing was sent recently", async () => {
-    mockDbCount({});
+describe("rolling Gmail submission budget", () => {
+  it("aggregates independent sender budgets without imposing a user-wide 450 cap", async () => {
+    mockWindow({ submissions: [submission("a"), submission("b"), submission("c")] });
+    mockWindow({ submissions: [submission("d")] });
+    const first = await getGmailDailySendWindow({ userId: "user_1", senderProfileId: "sender_1" });
+    const second = await getGmailDailySendWindow({ userId: "user_1", senderProfileId: "sender_2" });
+    const total = aggregateSenderWindows([first, second]);
+    expect(first.isBlocked).toBe(true);
+    expect(second.isBlocked).toBe(false);
+    expect(total).toMatchObject({ limit: 6, quotaUsedLast24h: 4, remaining: 2, isBlocked: false });
+  });
 
+  it("has the configured cap and excludes unsent, suppressed, and pre-submission invalid jobs", async () => {
+    mockWindow();
     const window = await getGmailDailySendWindow(SCOPE);
-
-    expect(window).toMatchObject({
-      limit: 3,
-      sentLast24h: 0,
-      remaining: 3,
-      isBlocked: false,
-      resetAt: null,
-      oldestCountedSendAt: null
-    });
+    expect(window).toMatchObject({ limit: 3, quotaUsedLast24h: 0, remaining: 3, isBlocked: false });
   });
 
-  it("is not blocked at limit - 1 and reports remaining correctly", async () => {
-    mockDbCount({ ledger: ledgerEntries(2) });
-
+  it.each(["ACCEPTED", "REJECTED", "UNCERTAIN"])("charges a %s Gmail attempt regardless of recipient outcome", async () => {
+    mockWindow({ submissions: [submission("attempt_1")] });
     const window = await getGmailDailySendWindow(SCOPE);
-
-    expect(window.sentLast24h).toBe(2);
-    expect(window.remaining).toBe(1);
-    expect(window.isBlocked).toBe(false);
-    expect(window.resetAt).toBeNull();
+    expect(window.quotaUsedLast24h).toBe(1);
+    expect(recipientJobMock.findMany.mock.calls[0]?.[0].where.status).toBeUndefined();
   });
 
-  it("blocks at exactly the limit and resetAt = oldest send + 24h", async () => {
-    const oldest = recentDate();
-    mockDbCount({ ledger: ledgerEntries(3, oldest) });
-
+  it("charges an accepted message after bounce or Invalid reclassification", async () => {
+    mockWindow({ ledger: [entry("accepted", recent(), "job_invalid")] });
     const window = await getGmailDailySendWindow(SCOPE);
-
-    expect(window.isBlocked).toBe(true);
-    expect(window.remaining).toBe(0);
-    expect(window.resetAt).toBe(new Date(oldest.getTime() + ROLLING_WINDOW_MS).toISOString());
-  });
-
-  it("blocks when over the limit (legacy/imported state)", async () => {
-    const oldest = recentDate();
-    mockDbCount({ ledger: ledgerEntries(99, oldest) });
-
-    const window = await getGmailDailySendWindow(SCOPE);
-
-    expect(window.isBlocked).toBe(true);
-    expect(window.remaining).toBe(0);
-    expect(window.resetAt).toBe(new Date(oldest.getTime() + ROLLING_WINDOW_MS).toISOString());
-  });
-
-  it("scopes by sender profile when provided", async () => {
-    mockDbCount({});
-
-    await getGmailDailySendWindow({ userId: "u", senderProfileId: "sender_xyz" });
-
-    const callArgs = sendLedgerMock.findMany.mock.calls[0]?.[0];
-    expect(callArgs.where.senderProfileId).toBe("sender_xyz");
-    expect(callArgs.where.userId).toBeUndefined();
-    const legacyCallArgs = recipientJobMock.findMany.mock.calls.at(-1)?.[0];
-    expect(legacyCallArgs.where.campaignRun.campaign.senderProfileId).toBe("sender_xyz");
-    expect(legacyCallArgs.where.campaignRun.campaign.userId).toBeUndefined();
-  });
-
-  it("falls back to user scope when no sender profile is given", async () => {
-    mockDbCount({});
-
-    await getGmailDailySendWindow({ userId: "u_only" });
-
-    const callArgs = sendLedgerMock.findMany.mock.calls[0]?.[0];
-    expect(callArgs.where.userId).toBe("u_only");
-    expect(callArgs.where.senderProfileId).toBeUndefined();
-    const legacyCallArgs = recipientJobMock.findMany.mock.calls.at(-1)?.[0];
-    expect(legacyCallArgs.where.campaignRun.campaign.userId).toBe("u_only");
-    expect(legacyCallArgs.where.campaignRun.campaign.senderProfileId).toBeUndefined();
-  });
-
-  it("combines successful ledger rows with legacy sent jobs that are not already in the ledger", async () => {
-    const legacyOldest = recentDate();
-    const ledgerOldest = new Date(legacyOldest.getTime() + 1000);
-    mockDbCount({
-      ledger: ledgerEntries(2, ledgerOldest),
-      legacySendAts: [legacyOldest]
-    });
-
-    const window = await getGmailDailySendWindow(SCOPE);
-
-    expect(window.sentLast24h).toBe(3);
-    expect(window.isBlocked).toBe(true);
-    expect(window.oldestCountedSendAt).toBe(legacyOldest.toISOString());
-    const legacyCallArgs = recipientJobMock.findMany.mock.calls.at(-1)?.[0];
-    expect(legacyCallArgs.where.id.notIn).toEqual(["job_0", "job_1"]);
-    expect(legacyCallArgs.where.status.in).toEqual(["SENT", "OPENED", "CLICKED"]);
-    expect(legacyCallArgs.where.providerMessageId).toEqual({ not: null });
-  });
-
-  it("discounts ledger rows for recipient jobs that are not currently successful", async () => {
-    const oldest = recentDate();
-    mockDbCount({
-      ledger: ledgerEntries(3, oldest),
-      successfulLedgerRecipientJobIds: ["job_1"]
-    });
-
-    const window = await getGmailDailySendWindow(SCOPE);
-
-    expect(window.sentLast24h).toBe(1);
+    expect(window.quotaUsedLast24h).toBe(1);
     expect(window.remaining).toBe(2);
-    expect(window.isBlocked).toBe(false);
-    expect(window.oldestCountedSendAt).toBe(new Date(oldest.getTime() + 1000).toISOString());
-    const ledgerStatusArgs = recipientJobMock.findMany.mock.calls[0]?.[0];
-    expect(ledgerStatusArgs.where.id.in).toEqual(["job_0", "job_1", "job_2"]);
-    expect(ledgerStatusArgs.where.status.in).toEqual(["SENT", "OPENED", "CLICKED"]);
+    expect(recipientJobMock.findMany.mock.calls[0]?.[0].where.status).toBeUndefined();
   });
 
-  it("discounts ledger rows without a Gmail message id", async () => {
-    const oldest = recentDate();
-    const ledger = ledgerEntries(2, oldest);
-    ledger[0].messageId = null;
-    mockDbCount({ ledger });
+  it("does not double count the same accepted attempt in both ledgers", async () => {
+    mockWindow({ ledger: [entry("accepted")], submissions: [submission("attempt_1", recent(), true, "accepted")] });
+    expect((await getGmailDailySendWindow(SCOPE)).quotaUsedLast24h).toBe(1);
+  });
 
+  it("counts distinct retry attempts separately while excluding confirmed auth/rate-limit rejects", async () => {
+    mockWindow({ submissions: [submission("retry_1"), submission("retry_2"), submission("auth", recent(), false)] });
     const window = await getGmailDailySendWindow(SCOPE);
-
-    expect(window.sentLast24h).toBe(1);
-    expect(window.oldestCountedSendAt).toBe(new Date(oldest.getTime() + 1000).toISOString());
+    expect(window.quotaUsedLast24h).toBe(2);
+    expect(window.remaining).toBe(1);
   });
 
-  it("does not re-age legacy ledger rows whose real send timestamp is outside the window", async () => {
-    const recentBackfillTimestamp = recentDate();
-    const oldSendTimestamp = expiredDate();
-    const ledger = ledgerEntries(3, recentBackfillTimestamp).map((entry) => ({
-      ...entry,
-      id: `legacy_${entry.recipientJobId}`
-    }));
-    mockDbCount({
-      ledger,
-      successfulLedgerRecipients: ledger.map((entry) => ({
-        id: entry.recipientJobId ?? "",
-        metadata: { resolvedAt: oldSendTimestamp.toISOString() }
-      }))
+  it("blocks at the cap and resets when the oldest chargeable attempt expires", async () => {
+    const oldest = new Date(Date.now() - ROLLING_WINDOW_MS + 60_000);
+    mockWindow({ submissions: [submission("a", oldest), submission("b"), submission("c")] });
+    const window = await getGmailDailySendWindow(SCOPE);
+    expect(window.isBlocked).toBe(true);
+    expect(window.remaining).toBe(0);
+    expect(window.resetAt).toBe(new Date(oldest.getTime() + ROLLING_WINDOW_MS).toISOString());
+    expect(window.oldestCountedSubmissionAt).toBe(oldest.toISOString());
+  });
+
+  it("queries only the sender and rolling window", async () => {
+    mockWindow();
+    await getGmailDailySendWindow(SCOPE);
+    const where = gmailSubmissionMock.findMany.mock.calls[0][0].where;
+    expect(where.senderProfileId).toBe("sender_1");
+    expect(where.userId).toBeUndefined();
+    expect(where.OR[0].submittedAt.gte.getTime()).toBeGreaterThan(Date.now() - ROLLING_WINDOW_MS - 1000);
+  });
+
+  it("does not re-age a successful response whose original attempt just expired", async () => {
+    mockWindow({ ledger: [entry("accepted", recent())], submissions: [submission("attempt_1", expired(), true, "accepted")] });
+    expect((await getGmailDailySendWindow(SCOPE)).quotaUsedLast24h).toBe(0);
+  });
+
+  it("uses user scope only when no sender profile is provided", async () => {
+    mockWindow();
+    await getGmailDailySendWindow({ userId: "user_2" });
+    expect(gmailSubmissionMock.findMany.mock.calls[0][0].where.userId).toBe("user_2");
+  });
+
+  it("does not re-age an old legacy ledger row from mutable updatedAt", async () => {
+    mockWindow({
+      ledger: [entry("legacy_job", recent(), "job")],
+      legacyLedgerRecipients: [{ id: "job", metadata: { resolvedAt: expired().toISOString() } }]
     });
-
-    const window = await getGmailDailySendWindow(SCOPE);
-
-    expect(window.sentLast24h).toBe(0);
-    expect(window.isBlocked).toBe(false);
-    expect(window.oldestCountedSendAt).toBeNull();
+    expect((await getGmailDailySendWindow(SCOPE)).quotaUsedLast24h).toBe(0);
   });
 
-  it("does not count legacy fallback rows when only their mutable updatedAt would be recent", async () => {
-    mockDbCount({
-      legacySendAts: [expiredDate(), expiredDate(120_000), expiredDate(180_000)]
+  it("counts a legacy accepted row with original timestamp even after status changes", async () => {
+    const sentAt = recent();
+    mockWindow({
+      ledger: [entry("legacy_job", recent(), "job")],
+      legacyLedgerRecipients: [{ id: "job", metadata: { sentAt: sentAt.toISOString() } }]
     });
-
-    const window = await getGmailDailySendWindow(SCOPE);
-
-    expect(window.sentLast24h).toBe(0);
-    const legacyCallArgs = recipientJobMock.findMany.mock.calls.at(-1)?.[0];
-    expect(legacyCallArgs.where.updatedAt).toBeUndefined();
+    expect((await getGmailDailySendWindow(SCOPE)).quotaUsedLast24h).toBe(1);
   });
 
-  it("returns a ledger-unavailable window instead of throwing when the table is missing", async () => {
-    sendLedgerMock.findMany.mockRejectedValueOnce(missingSendLedgerError());
+  it("keeps successful-send analytics distinct from rejected quota attempts", async () => {
+    sendLedgerMock.findMany.mockResolvedValueOnce([entry("accepted")]);
+    recipientJobMock.findMany.mockResolvedValueOnce([]);
+    expect((await getConfirmedSendsLast24h(SCOPE)).count).toBe(1);
+    expect(gmailSubmissionMock.findMany).not.toHaveBeenCalled();
+  });
 
-    const window = await getGmailDailySendWindow(SCOPE);
+  it("retains campaign attribution after recipient reclassification", async () => {
+    sendLedgerMock.findMany.mockResolvedValueOnce([entry("accepted", recent(), "invalid_now")]);
+    recipientJobMock.findMany.mockResolvedValueOnce([]);
+    const ids = await listCampaignIdsWithConfirmedSendsSince(SCOPE, new Date(Date.now() - ROLLING_WINDOW_MS));
+    expect([...ids]).toEqual(["campaign_1"]);
+  });
 
-    expect(window).toMatchObject({
-      ledgerAvailable: false,
-      sentLast24h: 0,
-      remaining: 0,
-      isBlocked: false,
-      resetAt: null,
-      oldestCountedSendAt: null
-    });
-    expect(recipientJobMock.findMany).not.toHaveBeenCalled();
+  it("fails closed when the new quota table has not been deployed", async () => {
+    sendLedgerMock.findMany.mockResolvedValueOnce([]);
+    recipientJobMock.findMany.mockResolvedValueOnce([]);
+    gmailSubmissionMock.findMany.mockRejectedValueOnce(missingTable("GmailSubmission"));
+    expect(await getGmailDailySendWindow(SCOPE)).toMatchObject({ ledgerAvailable: false, remaining: 0 });
+  });
+
+  it("fails closed when the original ledger is unavailable", async () => {
+    sendLedgerMock.findMany.mockRejectedValueOnce(missingTable("SendLedger"));
+    expect(await getGmailDailySendWindow(SCOPE)).toMatchObject({ ledgerAvailable: false, remaining: 0 });
+    expect(gmailSubmissionMock.findMany).not.toHaveBeenCalled();
   });
 });
 
-describe("reserveSendCapacity", () => {
-  it("denies when the DB count already meets the limit", async () => {
-    const oldest = new Date();
-    mockDbCount({ ledger: ledgerEntries(3, oldest) });
-
-    const result = await reserveSendCapacity(SCOPE);
-
-    expect(result.allowed).toBe(false);
-    if (!result.allowed) {
-      expect(result.window.isBlocked).toBe(true);
-    }
+describe("concurrent reservations", () => {
+  it("denies at the DB cap before touching Redis", async () => {
+    mockWindow({ submissions: [submission("a"), submission("b"), submission("c")] });
+    expect((await reserveSendCapacity(SCOPE)).allowed).toBe(false);
     expect(redisEvalMock).not.toHaveBeenCalled();
   });
 
-  it("calls the Lua reservation script when under the limit and returns allowed", async () => {
-    mockDbCount({ ledger: ledgerEntries(1) });
+  it("reserves atomically when Redis admits the next slot", async () => {
+    mockWindow({ submissions: [submission("a")] });
     redisEvalMock.mockResolvedValueOnce([1, 2]);
-
     const result = await reserveSendCapacity(SCOPE);
-
     expect(result.allowed).toBe(true);
-    if (result.allowed) {
-      expect(result.remaining).toBe(1);
-      expect(result.reservationId).toMatch(/^r:\d+:/);
-    }
-    expect(redisEvalMock).toHaveBeenCalledTimes(1);
+    if (result.allowed) expect(result.remaining).toBe(1);
+    expect(redisEvalMock.mock.calls[0][2]).toContain("sender:sender_1");
   });
 
-  it("denies when Redis says the combined reservations + DB count would exceed the limit", async () => {
-    mockDbCount({ ledger: ledgerEntries(2) });
-    // Redis sees an in-flight reservation pushing us to the cap.
+  it("denies when another worker has reserved the remaining slot", async () => {
+    mockWindow({ submissions: [submission("a"), submission("b")] });
     redisEvalMock.mockResolvedValueOnce([0, 3]);
-    // Helper re-reads the DB count to build the refreshed window.
-    mockDbCount({ ledger: ledgerEntries(2) });
-
-    const result = await reserveSendCapacity(SCOPE);
-
-    expect(result.allowed).toBe(false);
+    mockWindow({ submissions: [submission("a"), submission("b")] });
+    expect((await reserveSendCapacity(SCOPE)).allowed).toBe(false);
   });
 
-  it("treats an unaddressable scope (no user/sender) as a no-op pass", async () => {
-    const result = await reserveSendCapacity({});
-    expect(result.allowed).toBe(true);
-    expect(sendLedgerMock.findMany).not.toHaveBeenCalled();
-    expect(redisEvalMock).not.toHaveBeenCalled();
+  it("admits only one of two workers racing for the final slot", async () => {
+    const existing = [submission("a"), submission("b")];
+    mockWindow({ submissions: existing });
+    mockWindow({ submissions: existing });
+    mockWindow({ submissions: existing }); // denied worker refreshes the display window
+    let reserved = 0;
+    redisEvalMock.mockImplementation(async (_script, _keys, _key, _cutoff, _member, _now, cap, dbCount) => {
+      const total = Number(dbCount) + reserved;
+      if (total >= Number(cap)) return [0, total];
+      reserved++;
+      return [1, total + 1];
+    });
+    const results = await Promise.all([reserveSendCapacity(SCOPE), reserveSendCapacity(SCOPE)]);
+    expect(results.filter((result) => result.allowed)).toHaveLength(1);
   });
 
-  it("denies reservations without hitting Redis when the send ledger table is missing", async () => {
-    sendLedgerMock.findMany.mockRejectedValueOnce(missingSendLedgerError());
+  it("passes the DB-visible attempt IDs to the atomic marker cleanup", async () => {
+    mockWindow({ submissions: [submission("already-visible")] });
+    redisEvalMock.mockResolvedValueOnce([1, 2]);
+    await reserveSendCapacity(SCOPE);
+    expect(redisEvalMock.mock.calls[0][0]).toContain("'c:' .. ARGV[i]");
+    expect(redisEvalMock.mock.calls[0].at(-1)).toBe("already-visible");
+  });
 
+  it("atomically commits the reservation marker for a durable attempt", async () => {
+    redisEvalMock.mockResolvedValueOnce(1);
+    await commitSendReservation(SCOPE, "r:1", "attempt_1", recent());
+    expect(redisEvalMock.mock.calls[0][0]).toContain("ZSCORE");
+    expect(redisEvalMock.mock.calls[0][0]).toContain("redis.call('ZREM'");
+    expect(redisEvalMock.mock.calls[0]).toContain("attempt_1");
+  });
+
+  it("refuses a Gmail POST after Redis lost the reservation", async () => {
+    redisEvalMock.mockResolvedValueOnce(0);
+    await expect(commitSendReservation(SCOPE, "lost", "attempt_1", recent())).rejects.toThrow("reservation expired");
+  });
+
+  it("fails closed when Redis cannot reserve capacity", async () => {
+    mockWindow();
+    redisEvalMock.mockRejectedValueOnce(new Error("redis unavailable"));
     const result = await reserveSendCapacity(SCOPE);
-
     expect(result.allowed).toBe(false);
-    if (!result.allowed) {
-      expect(result.window.ledgerAvailable).toBe(false);
-    }
-    expect(redisEvalMock).not.toHaveBeenCalled();
+    if (!result.allowed) expect(result.window.ledgerAvailable).toBe(false);
   });
 });

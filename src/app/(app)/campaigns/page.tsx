@@ -17,7 +17,7 @@ import { ErrorToastOnMount } from "@/components/error-toast-provider";
 import { WorkspacePageHeader } from "@/components/workspace-page-header";
 import { requireOperatorUser } from "@/lib/auth";
 import {
-  getGmailDailySendWindow,
+  getConfirmedSendsLast24h,
   listCampaignIdsWithConfirmedSendsSince,
   ROLLING_WINDOW_MS
 } from "@/lib/daily-send-limit";
@@ -165,7 +165,7 @@ export default async function CampaignsPage({
     dashboardSearchParams
   );
   const sendWindowStart = new Date(Date.now() - ROLLING_WINDOW_MS);
-  const [campaigns, repliesCount, scheduledRunCount, sendWindow, campaignIdsSentLast24h] = await Promise.all([
+  const [campaigns, repliesCount, scheduledRunCount, campaignIdsSentLast24h, confirmedSends] = await Promise.all([
     prisma.campaign.findMany({
       where: { userId: user.id },
       orderBy: { updatedAt: "desc" },
@@ -197,10 +197,10 @@ export default async function CampaignsPage({
         status: { in: ["QUEUED", "WAITING_FOR_SLOT"] }
       }
     }),
-    getGmailDailySendWindow({ userId: user.id }),
     // Same confirmed-send source as the Sent (24h) metric, so the "Sent in
     // last 24h" filter can never contradict the number that links to it.
-    listCampaignIdsWithConfirmedSendsSince({ userId: user.id }, sendWindowStart)
+    listCampaignIdsWithConfirmedSendsSince({ userId: user.id }, sendWindowStart),
+    getConfirmedSendsLast24h({ userId: user.id })
   ]);
 
   if (
@@ -351,8 +351,8 @@ export default async function CampaignsPage({
     {
       id: "sent",
       label: "Sent",
-      value: sendWindow.ledgerAvailable ? countFormatter.format(sendWindow.sentLast24h) : "—",
-      unit: sendWindow.ledgerAvailable ? "emails · last 24h" : "unavailable",
+      value: confirmedSends.ledgerAvailable ? countFormatter.format(confirmedSends.count) : "—",
+      unit: confirmedSends.ledgerAvailable ? "emails · last 24h" : "unavailable",
       icon: <MailCheck aria-hidden="true" />
     },
     {

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { requireApiUser } from "@/lib/api-auth";
-import { getGmailDailySendWindow, getDailySendLimit } from "@/lib/daily-send-limit";
+import { aggregateSenderWindows, getGmailDailySendWindow, getDailySendLimit } from "@/lib/daily-send-limit";
 import { prisma } from "@/lib/db";
 
 type SenderWindow = {
@@ -42,7 +42,7 @@ export async function GET() {
     }))
   );
 
-  const userWindow = await getGmailDailySendWindow({ userId: auth.user.id });
+  const userWindow = aggregateSenderWindows(senderWindows.map((sender) => sender.window));
 
   return NextResponse.json({
     limit: getDailySendLimit(),

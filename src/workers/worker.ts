@@ -32,6 +32,7 @@ import {
 } from "@/services/campaigns";
 import { markSenderRequiresReconnect } from "@/services/senders";
 import { recordSendOnLedger } from "@/services/send-ledger";
+import { gmailSubmissionFailureOutcome, settleGmailSubmission, startGmailSubmission } from "@/services/gmail-submissions";
 import { activateClaimedSequenceRun, isSequenceConsumingExecutionSlot } from "@/services/sequence-limits";
 
 const connection = getRedis() as unknown as ConnectionOptions;
@@ -139,6 +140,8 @@ const sendWorker = new Worker(
     let activeReservationId: string | null = null;
     let submitting = false;
     let accepted = false;
+    let submissionRecorded = false;
+    let attemptId: string | null = null;
 
     try {
       const dailyReservation = await reserveSendCapacity(scope);
@@ -227,8 +230,21 @@ const sendWorker = new Worker(
         return;
       }
       submitting = true;
+      attemptId = rfcMessageId;
       const response = await sendEmail({
         rfcMessageId,
+        onSubmissionStart: async () => {
+          await startGmailSubmission({
+            scope,
+            reservationId: activeReservationId!,
+            attemptId: rfcMessageId,
+            campaignId: recipientJob.campaignRun.campaignId,
+            campaignRunId: recipientJob.campaignRunId,
+            recipientJobId: jobId
+          });
+          submissionRecorded = true;
+          activeReservationId = null;
+        },
         from: `${sender.name} <${sender.fromEmail}>`,
         to: recipientJob.recipientEmail,
         subject: recipientJob.subject,
@@ -241,6 +257,7 @@ const sendWorker = new Worker(
       });
 
       accepted = true;
+      await settleGmailSubmission(rfcMessageId, "ACCEPTED");
       await markRecipientAttempt({
         jobId,
         status: "SENT",
@@ -254,12 +271,16 @@ const sendWorker = new Worker(
         campaignId: recipientJob.campaignRun.campaignId,
         campaignRunId: recipientJob.campaignRunId,
         recipientJobId: jobId,
-        messageId: response.data?.id ?? null
+        messageId: response.data?.id ?? null,
+        attemptId: rfcMessageId
       });
       activeReservationId = null;
     } catch (caught) {
       if (accepted) throw caught;
       const error = !submitting ? new DeliveryStageError(caught instanceof Error ? caught.message : String(caught), "pre-send") : caught;
+      if (submissionRecorded && attemptId) {
+        await settleGmailSubmission(attemptId, gmailSubmissionFailureOutcome(error));
+      }
       if (activeReservationId) {
         await releaseSendReservation(scope, activeReservationId);
         activeReservationId = null;
