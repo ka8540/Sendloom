@@ -4,7 +4,7 @@ Sendloom is a full-stack outreach operations app. One workspace covers the whole
 
 Sending happens through the user's own Google OAuth-connected Gmail account. Sendloom never acts as an anonymous relay.
 
-> **Full reference:** architecture, per-page behavior, API contracts, data model, security controls, and the operational runbook live in [DOCUMENTATION.md](./DOCUMENTATION.md). This README is the entry point and stays deliberately shorter.
+> **Full reference:** architecture, per-page behavior, API contracts, data model, security controls, and the operational runbook live in [DOCUMENTATION.md](./documentation/DOCUMENTATION.md). This README is the entry point and stays deliberately shorter.
 
 The UI is branded **Sendloom**. The npm package name in `package.json` is still `mergepilot`; that mismatch is expected in the current codebase.
 
@@ -78,7 +78,7 @@ Finder was Sendloom's Hunter.io-backed email lookup and domain-search experience
 | Backend and data | Hunter client/crypto helpers, key and saved-search services, API handlers, Prisma fields, migrations, encrypted user keys, and search history remain intact. Existing authenticated API routes were **not disabled** by this UI change; hiding Finder is not an API access control. |
 | Discover | Its provider pipeline, quotas, email inference, and public email-format evidence logic are unchanged. A public Hunter.io page may still be considered as evidence; the old Hunter API/Finder workflow is not part of Discover's visible navigation. |
 
-The retained legacy endpoints are `POST /api/save-api-key`, `POST /api/email-finder`, `POST /api/domain-search`, and `GET /api/domain-search/[id]`. They still require the existing authentication and rate limits, and searches still require a saved user key. Do not delete the routes, stored keys, migrations, or historical audit data just to remove a mention of Hunter from the repository. Reintroducing Finder would require an explicit product decision, a review of the current UX and API access policy, and fresh end-to-end tests before restoring navigation or the old manual. See [the detailed implementation notes](./DOCUMENTATION.md#finder-on-hold-implementation-notes).
+The retained legacy endpoints are `POST /api/save-api-key`, `POST /api/email-finder`, `POST /api/domain-search`, and `GET /api/domain-search/[id]`. They still require the existing authentication and rate limits, and searches still require a saved user key. Do not delete the routes, stored keys, migrations, or historical audit data just to remove a mention of Hunter from the repository. Reintroducing Finder would require an explicit product decision, a review of the current UX and API access policy, and fresh end-to-end tests before restoring navigation or the old manual. See [the detailed implementation notes](./documentation/DOCUMENTATION.md#finder-on-hold-implementation-notes).
 
 ## Typical operator workflow
 
@@ -175,7 +175,7 @@ sequenceDiagram
     Verify-->>UI: Success
 ```
 
-Challenges expire after 10 minutes, allow at most five incorrect attempts, are consumed atomically, and cannot cross from signup to password change. Password challenges are additionally bound to the authenticated user. A successful resend rotates the code, starts a fresh 10-minute validity window without resetting failed attempts, enforces a 60-second cooldown, and allows at most five emails for one challenge. See [Email OTP Verification](./DOCUMENTATION.md#email-otp-verification) for the endpoint-specific rate limits and failure behavior.
+Challenges expire after 10 minutes, allow at most five incorrect attempts, are consumed atomically, and cannot cross from signup to password change. Password challenges are additionally bound to the authenticated user. A successful resend rotates the code, starts a fresh 10-minute validity window without resetting failed attempts, enforces a 60-second cooldown, and allows at most five emails for one challenge. See [Email OTP Verification](./documentation/DOCUMENTATION.md#email-otp-verification) for the endpoint-specific rate limits and failure behavior.
 
 ## Main authenticated pages
 
@@ -229,7 +229,7 @@ Five pages sharing one workspace shell (header, date-range control, Export butto
 
 Only **7-day** and **30-day** presets are supported. Any other requested range — reversed, future, arbitrary custom, or longer than 30 days — normalizes back to the last 7 UTC calendar days. Every page compares against the immediately preceding equal-length period, and rankings require at least **20** confirmed sends. Export produces a client-side CSV of the current page and range.
 
-See [DOCUMENTATION.md → Analysis workspace](./DOCUMENTATION.md#27-analysis-workspace) for per-page metric definitions.
+See [DOCUMENTATION.md → Analysis workspace](./documentation/DOCUMENTATION.md#27-analysis-workspace) for per-page metric definitions.
 
 ### Imports — `/imports`
 
@@ -249,7 +249,7 @@ The people pipeline is **permanent Postgres knowledge → Firecrawl → Tavily �
 
 Discover company identity is domain-first everywhere: normalized official domain → trusted LinkedIn company slug when no official domain exists → normalized company name when neither exists. The migration promotes historical `linkedin:*` rows under the domain identity when their stored trusted domain is available, while retaining the LinkedIn slug as evidence. For same-company reuse, an exact normalized role-and-location intent reuses the provider-backed entry directly without reclassifying individual people. Any different role or geography still runs the strict person-level policy, so provenance is never carried across requests such as Software Engineer → Recruiter or United States → San Francisco.
 
-The durable-public-knowledge migration promotes useful legacy `DiscoverSearchCache*` rows and provider-backed historical allocations without copying tenant ownership, inferred email, saved state, or private notes. The old cache tables are deprecated rollout artifacts and production runtime no longer reads or writes them. Email-format TTL/freshness remains separate on company/email-format state. See [the Discover backend reference](./DOCUMENTATION.md#23-prospect-graph-backend-local-graphql-prototype) for the lookup, backfill, concurrency, and tenancy invariants.
+The durable-public-knowledge migration promotes useful legacy `DiscoverSearchCache*` rows and provider-backed historical allocations without copying tenant ownership, inferred email, saved state, or private notes. The old cache tables are deprecated rollout artifacts and production runtime no longer reads or writes them. Email-format TTL/freshness remains separate on company/email-format state. See [the Discover backend reference](./documentation/DOCUMENTATION.md#23-prospect-graph-backend-local-graphql-prototype) for the lookup, backfill, concurrency, and tenancy invariants.
 
 #### Discover storage responsibilities
 
@@ -312,7 +312,7 @@ Apply `20260929010000_discover_firecrawl_provider_chain` before deploying the co
 
 Set the server-only `FIRECRAWL_API_KEY` in the deployment environment. In a non-production environment, verify a narrowly scoped search persists its full validated candidate pool with `FIRECRAWL` membership provenance, allocates ten, and makes no downstream calls when the target is met. Consume the stored remainder using Add More, flush Redis, and verify the next explicit provider action resumes the stored query index. Inspect aggregate events only.
 
-See [the Firecrawl implementation reference](DISCOVER_FIRECRAWL.md) for API sources, limits, continuation, failure behavior, rollout, and verification commands.
+See [the Firecrawl implementation reference](./documentation/DISCOVER_FIRECRAWL.md) for API sources, limits, continuation, failure behavior, rollout, and verification commands.
 
 #### Durable ingestion, invalidation, and concurrency
 
@@ -390,7 +390,7 @@ Sendloom records a **confirmed send** — Gmail accepted the message — in the 
 - Temporary deferrals, Gmail account/reconnect problems, and internal errors retain distinct reasons. An ambiguous submission stays **Delivery unconfirmed**; Sendloom does not automatically repeat a Gmail send whose acceptance is uncertain.
 - Automatic monitoring runs on every cron/scheduler tick after send work: at most one check per 5 minutes while a run is `RUNNING`, then one final check and one delayed follow-up after completion. The cadence checkpoint lives in `CampaignRun.progressSnapshot.bounceMonitor`.
 - The **Check bounces** button on sequence detail runs the same shared service on demand.
-- Historical rows are projected through the shared classifier at read time. The targeted deployment migration and the optional, scoped repair tool are described in [Delivery rejection classification and rollout](./DELIVERY_REJECTION_CLASSIFICATION.md).
+- Historical rows are projected through the shared classifier at read time. The targeted deployment migration and the optional, scoped repair tool are described in [Delivery rejection classification and rollout](./documentation/DELIVERY_REJECTION_CLASSIFICATION.md).
 
 ### Engagement tracking never resurrects a terminal outcome
 
@@ -571,7 +571,7 @@ All operator endpoints require an authenticated, eligible, unrestricted session;
 | `ProspectTitleClassification` | Global cache of AI title → category classifications |
 | `RateLimitWindow` | Legacy table; active rate limiting is Redis-backed |
 
-Full field-level notes and the migration history are in [DOCUMENTATION.md → Data Model Documentation](./DOCUMENTATION.md#9-data-model-documentation).
+Full field-level notes and the migration history are in [DOCUMENTATION.md → Data Model Documentation](./documentation/DOCUMENTATION.md#9-data-model-documentation).
 
 OTP challenges are intentionally absent from the Prisma data model. Pending password hashes and OTP digests live only in expiring Redis records and are deleted when claimed, exhausted, expired, or when delivery fails.
 
@@ -582,7 +582,11 @@ OTP challenges are intentionally absent from the Prisma data model. Pending pass
 ├── .env.example
 ├── .nvmrc                     # 22
 ├── README.md
-├── DOCUMENTATION.md
+├── documentation              # product, operations, and implementation guides
+│   ├── DOCUMENTATION.md
+│   ├── DISCOVER_FIRECRAWL.md
+│   ├── DELIVERY_REJECTION_CLASSIFICATION.md
+│   └── DEPENDABOT_REMEDIATION.md
 ├── prisma
 │   ├── migrations
 │   └── schema.prisma
@@ -910,38 +914,38 @@ npm run typecheck
 
 ## Dependency security
 
-[PR #101](https://github.com/ka8540/Sendloom/pull/101) fixed the 35 Dependabot alerts open on October 8, 2026. The security commit updated the affected Next.js, Nodemailer, CSV parser, sanitizer, Vitest, and transitive packages. Typecheck, 3,241 tests, Prisma generation, and a migration-free Next build passed; npm audit reported zero findings **at that time**. See [the complete Dependabot remediation record](./DEPENDABOT_REMEDIATION.md) for every alert, version and advisory, dependency paths, overrides, compatibility edits, test limits, and deployment checks.
+[PR #101](https://github.com/ka8540/Sendloom/pull/101) fixed the 35 Dependabot alerts open on October 8, 2026. The security commit updated the affected Next.js, Nodemailer, CSV parser, sanitizer, Vitest, and transitive packages. Typecheck, 3,241 tests, Prisma generation, and a migration-free Next build passed; npm audit reported zero findings **at that time**. See [the complete Dependabot remediation record](./documentation/DEPENDABOT_REMEDIATION.md) for every alert, version and advisory, dependency paths, overrides, compatibility edits, test limits, and deployment checks.
 
 Security status changes. A later GitHub API snapshot on December 19, 2026 found **19 additional open alerts**, separate from those 35 fixes. This documentation update does not alter dependencies or resolve the newer alerts. Check [the live Dependabot list](https://github.com/ka8540/Sendloom/security/dependabot) and the actual production deployment commit before claiming a vulnerability is cleared in production.
 
 ## Where to go next
 
-[DOCUMENTATION.md](./DOCUMENTATION.md) is the exhaustive reference. Frequently used sections:
+[DOCUMENTATION.md](./documentation/DOCUMENTATION.md) is the exhaustive reference. Frequently used sections:
 
-- [Current Product Surface](./DOCUMENTATION.md#4-current-product-surface)
-- [Route Map](./DOCUMENTATION.md#8-route-map)
-- [Data Model Documentation](./DOCUMENTATION.md#9-data-model-documentation)
-- [Gmail Sending System](./DOCUMENTATION.md#10-gmail-sending-system) and [Gmail Safety Controls](./DOCUMENTATION.md#11-gmail-safety-controls)
-- [Storage System](./DOCUMENTATION.md#13-storage-system)
-- [Security Controls](./DOCUMENTATION.md#15-security-controls)
-- [Environment Variables](./DOCUMENTATION.md#17-environment-variables)
-- [Operational Runbook](./DOCUMENTATION.md#20-operational-runbook)
-- [Prospect Graph Backend / Discover](./DOCUMENTATION.md#23-prospect-graph-backend-local-graphql-prototype)
-- [Dashboard Help System](./DOCUMENTATION.md#24-dashboard-help-system-in-app-guided-tours)
-- [Error Recovery and Incident Reporting](./DOCUMENTATION.md#25-error-recovery-and-incident-reporting)
-- [Automatic Delivery-Failure Detection](./DOCUMENTATION.md#26-automatic-delivery-failure-detection-gmail-bounce-monitoring)
-- [Delivery Rejection Classification and Rollout](./DELIVERY_REJECTION_CLASSIFICATION.md)
-- [Analysis Workspace](./DOCUMENTATION.md#27-analysis-workspace)
-- [Account Workspace And Sender Management](./DOCUMENTATION.md#28-account-workspace-and-sender-management)
-- [Attachment Lifecycle](./DOCUMENTATION.md#29-attachment-lifecycle)
-- [Dependency Security Remediation](./DOCUMENTATION.md#33-dependency-security-remediation) and [the full alert ledger](./DEPENDABOT_REMEDIATION.md)
+- [Current Product Surface](./documentation/DOCUMENTATION.md#4-current-product-surface)
+- [Route Map](./documentation/DOCUMENTATION.md#8-route-map)
+- [Data Model Documentation](./documentation/DOCUMENTATION.md#9-data-model-documentation)
+- [Gmail Sending System](./documentation/DOCUMENTATION.md#10-gmail-sending-system) and [Gmail Safety Controls](./documentation/DOCUMENTATION.md#11-gmail-safety-controls)
+- [Storage System](./documentation/DOCUMENTATION.md#13-storage-system)
+- [Security Controls](./documentation/DOCUMENTATION.md#15-security-controls)
+- [Environment Variables](./documentation/DOCUMENTATION.md#17-environment-variables)
+- [Operational Runbook](./documentation/DOCUMENTATION.md#20-operational-runbook)
+- [Prospect Graph Backend / Discover](./documentation/DOCUMENTATION.md#23-prospect-graph-backend-local-graphql-prototype)
+- [Dashboard Help System](./documentation/DOCUMENTATION.md#24-dashboard-help-system-in-app-guided-tours)
+- [Error Recovery and Incident Reporting](./documentation/DOCUMENTATION.md#25-error-recovery-and-incident-reporting)
+- [Automatic Delivery-Failure Detection](./documentation/DOCUMENTATION.md#26-automatic-delivery-failure-detection-gmail-bounce-monitoring)
+- [Delivery Rejection Classification and Rollout](./documentation/DELIVERY_REJECTION_CLASSIFICATION.md)
+- [Analysis Workspace](./documentation/DOCUMENTATION.md#27-analysis-workspace)
+- [Account Workspace And Sender Management](./documentation/DOCUMENTATION.md#28-account-workspace-and-sender-management)
+- [Attachment Lifecycle](./documentation/DOCUMENTATION.md#29-attachment-lifecycle)
+- [Dependency Security Remediation](./documentation/DOCUMENTATION.md#33-dependency-security-remediation) and [the full alert ledger](./documentation/DEPENDABOT_REMEDIATION.md)
 
 Discover names use one canonical, batched normalization boundary across provider,
 shared-cache, Add More, export/import and historical repair paths. Ambiguous names
 use the configured prospect OpenAI Responses model without web search; uncertain
 names cannot generate inferred email. Deploy the additive name-state migration
 before this code. See **Discover canonical person names and historical repair**
-in [DOCUMENTATION.md](DOCUMENTATION.md) for deployment order and repair flags.
+in [DOCUMENTATION.md](./documentation/DOCUMENTATION.md) for deployment order and repair flags.
 Start historical repair with:
 
 ```sh

@@ -1519,7 +1519,7 @@ Grounded future work that is not currently claimed as done:
 > import, and exporting to XLSX. It still creates no sequences and sends no
 > outreach automatically. It is exercised through the dashboard, GraphiQL,
 > Vitest, and a local CLI script. Environment variables are listed in the
-> [README](./README.md#discover-and-prospect-graph).
+> [README](../README.md#discover-and-prospect-graph).
 
 ### 23.1 Purpose
 
