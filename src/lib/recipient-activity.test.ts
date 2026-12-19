@@ -13,7 +13,7 @@ const BASE_JOB = {
 };
 
 describe("recipient activity", () => {
-  it("shows Gmail rate limits as retrying instead of permanent", () => {
+  it("shows Gmail rate limits as paused instead of permanent", () => {
     const item = buildRecipientActivityItem({
       ...BASE_JOB,
       status: "RETRYING",
@@ -26,10 +26,10 @@ describe("recipient activity", () => {
       }
     });
 
-    expect(item.statusLabel).toBe("Retrying");
-    expect(item.message).toBe("Gmail is rate limiting sends right now. Sendloom will retry automatically.");
+    expect(item.statusLabel).toBe("Paused");
+    expect(item.message).toBe("Gmail sending limit reached.");
     expect(item.retryable).toBe(true);
-    expect(item.detailLabel).toBe("Retrying");
+    expect(item.detailLabel).toBe("Paused");
     expect(item.nextRetryAt).toBe("2026-05-27T12:15:00.000Z");
   });
 
@@ -81,9 +81,9 @@ describe("recipient activity", () => {
       metadata: null
     });
 
-    expect(item.statusLabel).toBe("Action required");
-    expect(item.message).toBe("Reconnect Gmail to continue sending.");
-    expect(item.detailLabel).toBe("Action required");
+    expect(item.statusLabel).toBe("Paused");
+    expect(item.message).toBe("Reconnect your Gmail account.");
+    expect(item.detailLabel).toBe("Paused");
     expect(item.retryable).toBe(false);
   });
 
@@ -160,14 +160,14 @@ describe("recipient activity", () => {
     expect(clicked.statusLabel).toBe("Clicked");
   });
 
-  it("keeps real system and Gmail failures as Failed / action required", () => {
+  it("distinguishes real system and Gmail account failures", () => {
     const gmailAuth = buildRecipientActivityItem({
       ...BASE_JOB,
       status: "FAILED",
       lastError: "This Gmail sender needs to be reconnected.",
       metadata: { failureCode: "GMAIL_PROFILE_DISCONNECTED" }
     });
-    expect(gmailAuth.statusLabel).toBe("Action required");
+    expect(gmailAuth.statusLabel).toBe("Paused");
     expect(gmailAuth.isIssue).toBe(true);
 
     const serverError = buildRecipientActivityItem({
@@ -176,7 +176,7 @@ describe("recipient activity", () => {
       lastError: "Queue processing failed.",
       metadata: { failureCode: "QUEUE_PROCESSING_FAILED" }
     });
-    expect(serverError.statusLabel).toBe("Failed");
+    expect(serverError.statusLabel).toBe("Needs attention");
     expect(serverError.isIssue).toBe(true);
   });
 

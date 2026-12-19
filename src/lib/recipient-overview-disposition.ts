@@ -1,3 +1,4 @@
+import { classifyStoredDeliveryFailure } from "@/lib/delivery-classification";
 import { isPermanentRecipientAddressFailure, type FailureCode } from "@/lib/failures";
 import { getFailureCodeFromMetadata } from "@/lib/retry-eligibility";
 
@@ -72,6 +73,9 @@ export function classifyRecipientOverviewDisposition(
   const failureCode = getFailureCodeFromMetadata(recipient.metadata);
   const failureCategory = getFailureCategory(recipient.metadata);
   const isPermanentAddressFailure = isPermanentRecipientAddressFailure({ failureCode, failureCategory });
+  const classification = classifyStoredDeliveryFailure(recipient);
+  if (classification?.disposition === "Invalid") return "SKIPPED";
+  if (classification && ["SENT", "OPENED", "FAILED", "INVALID", "RETRYING", "BOUNCED"].includes(recipient.status)) return "NEEDS_ATTENTION";
 
   if (SENT_STATUSES.has(recipient.status)) {
     // A successful send clears every failure field, so hard-bounce evidence on
@@ -148,7 +152,7 @@ export function summarizeRecipientOverviewDispositions(
 export function summarizeOverviewRun(input: OverviewRunAggregateInput): RecipientOverviewDispositionCounts {
   if (input.recipientJobs && (input.recipientJobs.length > 0 || input.totalRecipients === 0)) {
     const detailed = summarizeRecipientOverviewDispositions(input.recipientJobs);
-    const sent = Math.max(detailed.sent, input.sentCount + (input.openedCount ?? 0) + (input.clickedCount ?? 0));
+    const sent = detailed.sent;
     return {
       sent,
       skipped: detailed.skipped,
@@ -158,8 +162,8 @@ export function summarizeOverviewRun(input: OverviewRunAggregateInput): Recipien
   }
 
   const sent = input.sentCount + (input.openedCount ?? 0) + (input.clickedCount ?? 0);
-  const skipped = input.suppressedCount;
-  const needsAttention = input.failedCount + input.invalidCount;
+  const skipped = input.suppressedCount + input.invalidCount;
+  const needsAttention = input.failedCount;
 
   return {
     sent,

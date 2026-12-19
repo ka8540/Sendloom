@@ -18,10 +18,10 @@ describe("isManuallyRetriableFailedJob", () => {
     expect(isManuallyRetriableFailedJob(job("FAILED", "GMAIL_TEMPORARY_FAILURE"))).toBe(true);
   });
 
-  it("treats generic / previously-misclassified send rejections as eligible", () => {
-    expect(isManuallyRetriableFailedJob(job("FAILED", "GMAIL_SEND_REJECTED"))).toBe(true);
-    expect(isManuallyRetriableFailedJob(job("FAILED", null))).toBe(true);
-    expect(isManuallyRetriableFailedJob({ status: "FAILED", metadata: undefined })).toBe(true);
+  it("never retries generic rejections or ambiguous outcomes", () => {
+    expect(isManuallyRetriableFailedJob(job("FAILED", "GMAIL_SEND_REJECTED"))).toBe(false);
+    expect(isManuallyRetriableFailedJob(job("FAILED", null))).toBe(false);
+    expect(isManuallyRetriableFailedJob({ status: "FAILED", metadata: undefined })).toBe(false);
   });
 
   it("never retries permanent bad-data / suppression failures", () => {

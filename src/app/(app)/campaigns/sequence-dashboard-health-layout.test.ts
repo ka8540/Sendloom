@@ -67,7 +67,7 @@ describe("health panel visible-issue cap", () => {
   it("exactly 2 issues: no +more line, both visible", () => {
     const items = [
       makeItem({ id: "a", failedCount: 1 }),
-      makeItem({ id: "b", invalidCount: 2 })
+      makeItem({ id: "b", failedCount: 2 })
     ];
     const attentionItems = buildSequenceAttentionItems(items);
     const visible = attentionItems.slice(0, 2);

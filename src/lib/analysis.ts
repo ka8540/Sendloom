@@ -1,3 +1,4 @@
+import { classifyStoredDeliveryFailure } from "@/lib/delivery-classification";
 import {
   addAnalysisCalendarDays,
   analysisCalendarDayDifference,
@@ -44,9 +45,12 @@ export type AnalysisFailureClassification = {
     | "Sender disconnected"
     | "Missing variables"
     | "Permanent provider rejection"
+    | "Internal application error"
+    | "Delivery unconfirmed"
+    | "Provider deferred delivery"
     | "Attachment or storage issue"
     | "Unknown";
-  disposition: "retryable" | "permanent" | "suppressed" | "pacing";
+  disposition: "retryable" | "permanent" | "suppressed" | "pacing" | "external-rejection" | "unconfirmed";
 };
 
 function isPresetDays(days: number): days is AnalysisPresetDays {
@@ -234,6 +238,18 @@ export function classifyAnalysisFailure(input: {
 
   if (["DAILY_SEND_LIMIT", "GMAIL_SENDER_LIMIT", "GMAIL_SENDER_PACING"].includes(blockedBy)) {
     return { category: "Rate limited", disposition: "pacing" };
+  }
+
+  if (failureCode === "INVALID_RECIPIENT_EMAIL") return { category: "Invalid recipient", disposition: "suppressed" };
+  const delivery = classifyStoredDeliveryFailure(input);
+  if (delivery) {
+    if (delivery.disposition === "Invalid") {
+      return { category: delivery.recipientValidity === "INVALID" ? "Invalid recipient" : "Permanent provider rejection", disposition: "external-rejection" };
+    }
+    if (delivery.disposition === "Paused") return { category: delivery.reason === "AUTHENTICATION_ERROR" ? "Sender disconnected" : "Rate limited", disposition: "retryable" };
+    if (delivery.disposition === "Deferred") return { category: delivery.retry === "PROVIDER_MANAGED" ? "Provider deferred delivery" : "Gmail temporary failure", disposition: "retryable" };
+    if (delivery.disposition === "Delivery unconfirmed") return { category: "Delivery unconfirmed", disposition: "unconfirmed" };
+    if (delivery.disposition === "Needs attention") return { category: "Internal application error", disposition: "permanent" };
   }
 
   if (input.status === "SUPPRESSED") {

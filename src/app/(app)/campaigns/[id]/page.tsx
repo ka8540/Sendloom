@@ -403,7 +403,7 @@ export default async function CampaignDetailPage({
   if (retryGateOpen && latestRun) {
     const failedJobs = await prisma.recipientJob.findMany({
       where: { campaignRunId: latestRun.id, status: "FAILED" },
-      select: { status: true, metadata: true }
+      select: { status: true, metadata: true, lastError: true }
     });
     retryableFailedCount = failedJobs.filter(isManuallyRetriableFailedJob).length;
   }

@@ -37,6 +37,8 @@ export const FAILURE_CODES = [
   "SESSION_SECRET_MISSING",
   "GOOGLE_OAUTH_NOT_CONFIGURED",
   "MAIL_PROVIDER_NOT_CONFIGURED",
+  "INTERNAL_APPLICATION_ERROR",
+  "DELIVERY_UNCONFIRMED",
   "UNKNOWN_ERROR"
 ] as const;
 
@@ -45,6 +47,7 @@ export type FailureSeverity = "INFO" | "WARNING" | "ERROR" | "BLOCKER";
 export type FailureSource =
   | "VALIDATION"
   | "GMAIL"
+  | "PROVIDER"
   | "IMPORT"
   | "TEMPLATE"
   | "SCHEDULE"
@@ -107,6 +110,8 @@ const FAILURE_SEVERITY_BY_CODE: Record<FailureCode, FailureSeverity> = {
   SESSION_SECRET_MISSING: "BLOCKER",
   GOOGLE_OAUTH_NOT_CONFIGURED: "BLOCKER",
   MAIL_PROVIDER_NOT_CONFIGURED: "BLOCKER",
+  INTERNAL_APPLICATION_ERROR: "ERROR",
+  DELIVERY_UNCONFIRMED: "WARNING",
   UNKNOWN_ERROR: "ERROR"
 };
 
@@ -149,6 +154,8 @@ const HUMAN_READABLE_FAILURE_MESSAGES: Record<FailureCode, string> = {
   SESSION_SECRET_MISSING: "SESSION_SECRET is not configured.",
   GOOGLE_OAUTH_NOT_CONFIGURED: "Google OAuth is not configured for Gmail sending.",
   MAIL_PROVIDER_NOT_CONFIGURED: "The mail provider is not configured.",
+  INTERNAL_APPLICATION_ERROR: "An internal processing issue occurred.",
+  DELIVERY_UNCONFIRMED: "Email delivery could not be confirmed.",
   UNKNOWN_ERROR: "An unexpected error occurred."
 };
 

@@ -1,6 +1,7 @@
+import { classifyDeliveryError, type DeliveryClassification, type DeliveryStage } from "@/lib/delivery-classification";
 import type { FailureCode } from "@/lib/failures";
 
-const MAX_DIAGNOSTIC_MESSAGE_LENGTH = 600;
+const MAX_DIAGNOSTIC_MESSAGE_LENGTH = 2048;
 
 type GoogleApiErrorItem = {
   message?: unknown;
@@ -30,12 +31,14 @@ export type GmailSendFailureDiagnostic = {
   code: string | null;
   status: string | null;
   reason: string | null;
+  reasons?: string[];
   message: string | null;
   retryAfterSeconds: number | null;
 };
 
 export type GmailSendFailureMetadata = {
   provider: "gmail";
+  deliveryClassification: DeliveryClassification;
   failureCategory: FailureCode;
   providerErrorCode: string | null;
   providerErrorReason: string | null;
@@ -48,6 +51,13 @@ export type GmailSendFailureMetadata = {
     retryable: boolean;
   };
 };
+
+export class DeliveryStageError extends Error {
+  constructor(message: string, public readonly deliveryStage: DeliveryStage) {
+    super(message);
+    this.name = "DeliveryStageError";
+  }
+}
 
 export class GmailSendError extends Error {
   diagnostic: GmailSendFailureDiagnostic;
@@ -100,7 +110,7 @@ export function sanitizeDiagnosticText(value: unknown) {
     return text;
   }
 
-  return `${text.slice(0, MAX_DIAGNOSTIC_MESSAGE_LENGTH - 3)}...`;
+  return `${text.slice(0, MAX_DIAGNOSTIC_MESSAGE_LENGTH / 2 - 3)}...\n${text.slice(-MAX_DIAGNOSTIC_MESSAGE_LENGTH / 2)}`;
 }
 
 export function parseRetryAfterSeconds(value: string | null) {
@@ -146,7 +156,8 @@ export function buildGmailApiFailureDiagnostic(
       errors.find((entry) => typeof entry.reason === "string")?.reason,
       details.find((entry) => typeof entry.reason === "string")?.reason
     ]),
-    message: firstString([apiError?.message, errors[0]?.message, options.fallbackMessage]),
+    reasons: [...new Set([...errors, ...details].map(entry => readString(entry.reason)).filter((reason): reason is string => Boolean(reason)))],
+    message: sanitizeDiagnosticText([...new Set([apiError?.message, ...errors.map(entry => entry.message), ...details.map(entry => entry.metadata)].filter(Boolean).map(value => typeof value === "string" ? value : JSON.stringify(value)))].join("\n") || options.fallbackMessage || ""),
     retryAfterSeconds: parseRetryAfterSeconds(options.retryAfter ?? null)
   };
 }
@@ -177,6 +188,7 @@ export function getGmailSendFailureDiagnostic(error: unknown): GmailSendFailureD
     code: typeof record.code === "string" ? record.code : null,
     status: typeof record.status === "string" ? record.status : null,
     reason: typeof record.reason === "string" ? record.reason : null,
+    reasons: Array.isArray(record.reasons) ? record.reasons.filter((value): value is string => typeof value === "string") : undefined,
     message: typeof record.message === "string" ? record.message : null,
     retryAfterSeconds: typeof record.retryAfterSeconds === "number" ? record.retryAfterSeconds : null
   };
@@ -224,6 +236,7 @@ export function buildGmailSendFailureMetadata(
 
   return {
     provider: "gmail",
+    deliveryClassification: classifyGmailSendError(error),
     failureCategory: classification.failureCode,
     providerErrorCode: diagnostic.code,
     providerErrorReason: diagnostic.reason,
@@ -256,47 +269,8 @@ export function getGmailErrorInspectionText(error: unknown) {
     .join(" ");
 }
 
-// SMTP enhanced status codes that identify the RECIPIENT ADDRESS as bad
-// (5.1.1 mailbox not found, 5.1.2 domain not found, 5.1.3 bad syntax,
-// 5.1.6 mailbox moved, 5.1.10 recipient not found). 5.1.0 is "other address
-// status" and 5.1.7/5.1.8 are SENDER-address problems — none qualify by code
-// alone, matching the DSN classifier's policy.
-const INVALID_RECIPIENT_ENHANCED_CODE_PATTERN = /\b5\.1\.(?:1|2|3|6|10)\b/;
-
-// Explicit invalid-address wordings used by Gmail and common receiving MTAs.
-// Deliberately narrow: bare "does not exist" or "unavailable" never qualify —
-// storage errors ("The specified key does not exist.") and outages ("service
-// unavailable") must stay system failures.
-const INVALID_RECIPIENT_TEXT_PATTERN =
-  /address not found|user unknown|unknown user|no such user|recipient address rejected|invalid recipient|recipient not found|recipient rejected|bad destination mailbox|address couldn't be found|couldn't be found, or is unable to receive mail|unable to receive mail|mailbox unavailable|mailbox not found|(?:mailbox|address|account|user|recipient) does(?:n't| not) exist|account that you tried to reach does(?:n't| not) exist|invalid to header/i;
-
-// "Address rejected" alone is recipient-fault ("550 5.1.0 Address rejected"),
-// but only when it is not the SENDER address being rejected (5.1.7/5.1.8).
-const ADDRESS_REJECTED_PATTERN = /address rejected/i;
-const SENDER_ADDRESS_REJECTED_PATTERN = /(?:sender|from)(?: address)? rejected|5\.1\.[78]\b/i;
-const TEMPORARY_SMTP_RECIPIENT_PATTERN = /\b4\.\d{1,3}\.\d{1,3}\b|\b(?:421|450|451|452)\b/i;
-
-/**
- * True when free-form delivery/send diagnostic text names the RECIPIENT
- * ADDRESS itself as the problem. Shared by the synchronous send-error
- * classifier and the FAILED-row reclassification backfill so both recognize
- * exactly the same signatures. Provider/system failures (rate limits, OAuth,
- * attachments, storage, 5xx backend errors) never match.
- */
 export function isInvalidRecipientDiagnosticText(text: string): boolean {
-  if (!text) {
-    return false;
-  }
-  // Recipient wording does not make an explicit SMTP 4xx response permanent.
-  // Keep this guard in the shared helper so live sends, DSN processing, and
-  // persisted-row repair all preserve temporary failures as retryable.
-  if (TEMPORARY_SMTP_RECIPIENT_PATTERN.test(text)) {
-    return false;
-  }
-  if (INVALID_RECIPIENT_ENHANCED_CODE_PATTERN.test(text) || INVALID_RECIPIENT_TEXT_PATTERN.test(text)) {
-    return true;
-  }
-  return ADDRESS_REJECTED_PATTERN.test(text) && !SENDER_ADDRESS_REJECTED_PATTERN.test(text);
+  return classifyDeliveryError({ diagnostic: text }).recipientValidity === "INVALID";
 }
 
 /**
@@ -306,7 +280,20 @@ export function isInvalidRecipientDiagnosticText(text: string): boolean {
  * outcome, never a Sendloom system failure.
  */
 export function isGmailInvalidRecipientLikeError(error: unknown) {
-  return isInvalidRecipientDiagnosticText(getGmailErrorInspectionText(error));
+  return classifyGmailSendError(error).recipientValidity === "INVALID";
+}
+
+export function classifyGmailSendError(error: unknown, senderConnected = true): DeliveryClassification {
+  const diagnostic = getGmailSendFailureDiagnostic(error);
+  const stage = error instanceof DeliveryStageError ? error.deliveryStage : "submission";
+  return classifyDeliveryError({
+    provider: diagnostic ? "gmail" : null,
+    diagnostic: diagnostic?.message ?? getErrorMessage(error),
+    httpStatus: diagnostic?.httpStatus,
+    apiReason: [diagnostic?.reason, ...(diagnostic?.reasons ?? []), diagnostic?.status].filter(Boolean).join(" "),
+    senderDisconnected: !senderConnected,
+    stage
+  });
 }
 
 const ENHANCED_SMTP_STATUS_PATTERN = /\b[245]\.\d{1,3}\.\d{1,3}\b/;

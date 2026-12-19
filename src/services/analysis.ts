@@ -1,3 +1,4 @@
+import { classifyStoredDeliveryFailure } from "@/lib/delivery-classification";
 import type { Prisma, RecipientJobStatus, RunStatus } from "@prisma/client";
 
 import {
@@ -173,6 +174,8 @@ type PeriodSummary = {
   targeted: number;
   retryable: number;
   permanent: number;
+  externalRejections: number;
+  unconfirmed: number;
   suppressed: number;
   pacing: number;
   safetyPauses: number;
@@ -295,14 +298,15 @@ function summarizePeriod(period: PeriodData): PeriodSummary {
 
   const activities: ActivityRecord[] = uniqueLedgerEntries(period.ledger).map(({ key, entry }) => {
     const job = entry.recipientJobId ? jobsById.get(entry.recipientJobId) : null;
+    const rejected = job && classifyStoredDeliveryFailure(job)?.disposition === "Invalid";
     const trackedFallbackAt = job && inRange(job.updatedAt, period.start, period.endExclusive) ? job.updatedAt : null;
-    const openedAt = entry.recipientJobId
+    const openedAt = !rejected && entry.recipientJobId
       ? openAtByJob.get(entry.recipientJobId) ?? (job?.status === "OPENED" ? trackedFallbackAt : null)
       : null;
-    const clickedAt = entry.recipientJobId
+    const clickedAt = !rejected && entry.recipientJobId
       ? clickAtByJob.get(entry.recipientJobId) ?? (job?.status === "CLICKED" ? trackedFallbackAt : null)
       : null;
-    const repliedAt = entry.recipientJobId ? replyAtByJob.get(entry.recipientJobId) ?? null : null;
+    const repliedAt = !rejected && entry.recipientJobId ? replyAtByJob.get(entry.recipientJobId) ?? null : null;
 
     return {
       key,
@@ -331,15 +335,19 @@ function summarizePeriod(period: PeriodData): PeriodSummary {
   const failureCounts = new Map<string, number>();
   let retryable = 0;
   let permanent = 0;
+  let externalRejections = 0;
+  let unconfirmed = 0;
   let suppressed = 0;
   let pacing = 0;
   for (const job of period.jobs) {
-    if (!DIAGNOSTIC_JOB_STATUSES.includes(job.status)) continue;
+    if (!DIAGNOSTIC_JOB_STATUSES.includes(job.status) && !classifyStoredDeliveryFailure(job)) continue;
     const classification = classifyAnalysisFailure(job);
     if (!classification) continue;
     failureCounts.set(classification.category, (failureCounts.get(classification.category) ?? 0) + 1);
     if (classification.disposition === "retryable") retryable += 1;
     if (classification.disposition === "permanent") permanent += 1;
+    if (classification.disposition === "external-rejection") externalRejections += 1;
+    if (classification.disposition === "unconfirmed") unconfirmed += 1;
     if (classification.disposition === "suppressed") suppressed += 1;
     if (classification.disposition === "pacing") pacing += 1;
   }
@@ -369,6 +377,8 @@ function summarizePeriod(period: PeriodData): PeriodSummary {
     targeted,
     retryable,
     permanent,
+    externalRejections,
+    unconfirmed,
     suppressed,
     pacing,
     safetyPauses,
@@ -715,8 +725,8 @@ function buildOverview(
   context: Awaited<ReturnType<typeof loadContext>>
 ): AnalysisOverviewResponse {
   const { currentSummary, previousSummary } = context;
-  const needsAttention = currentSummary.permanent + currentSummary.suppressed;
-  const previousNeedsAttention = previousSummary.permanent + previousSummary.suppressed;
+  const needsAttention = currentSummary.permanent + currentSummary.unconfirmed;
+  const previousNeedsAttention = previousSummary.permanent + previousSummary.unconfirmed;
   const metrics = buildCoreMetrics(currentSummary, previousSummary);
   metrics.push(
     metric({
@@ -724,8 +734,8 @@ function buildOverview(
       label: "Needs attention",
       value: needsAttention,
       format: "number",
-      detail: "Permanent, invalid, or suppressed",
-      info: "Actionable permanent failures, validation issues, and suppressed recipients. Pacing and safety waits are excluded.",
+      detail: "Application issues and unconfirmed delivery",
+      info: "Application issues and delivery outcomes that could not be confirmed. External rejections, suppressions and pacing waits are excluded.",
       comparison: buildCountComparison(needsAttention, previousNeedsAttention),
       tone: "orange",
       icon: "attention"
@@ -1067,7 +1077,7 @@ function buildAttention(
 ): AnalysisAttentionItem[] {
   const items: AnalysisAttentionItem[] = [];
   const invalid = current.failureCounts.get("Invalid recipient") ?? 0;
-  const invalidRate = calculateRate(invalid, Math.max(current.sent + current.permanent + current.retryable, 1));
+  const invalidRate = calculateRate(invalid, Math.max(current.sent + current.permanent + current.externalRejections + current.retryable, 1));
   if (invalid > 0 && invalidRate >= 5) {
     items.push({
       title: "High invalid recipients",
@@ -1165,14 +1175,25 @@ async function buildReliability(
     }),
     metric({
       key: "permanent",
-      label: "Permanent failures",
+      label: "Application issues",
       value: currentSummary.permanent,
       format: "number",
-      detail: "Non-retryable recipients",
-      info: "Non-retryable recipient or provider failures. Suppressions and Gmail safety/pacing waits are excluded.",
+      detail: "Internal processing and validation",
+      info: "Internal application or validation issues. External provider rejections are counted separately.",
       comparison: buildCountComparison(currentSummary.permanent, previousSummary.permanent),
       tone: "red",
       icon: "failure"
+    }),
+    metric({
+      key: "external-rejections",
+      label: "External rejections",
+      value: currentSummary.externalRejections,
+      format: "number",
+      detail: "Delivery rejected by a mail provider",
+      info: "Rejected deliveries are not application failures or confirmed successful deliveries.",
+      comparison: buildCountComparison(currentSummary.externalRejections, previousSummary.externalRejections),
+      tone: "purple",
+      icon: "attention"
     }),
     metric({
       key: "pauses",

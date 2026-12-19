@@ -83,7 +83,6 @@ describe("invalid recipient detection", () => {
       "user unknown",
       "No such user here",
       "550 5.4.1 Recipient address rejected: Access denied",
-      "Mailbox unavailable",
       "Invalid to header"
     ]) {
       expect(isInvalidRecipientDiagnosticText(text)).toBe(true);
@@ -98,6 +97,7 @@ describe("invalid recipient detection", () => {
       "550 5.7.1 policy violation",
       "421 4.7.0 try again later",
       "Service unavailable",
+      "Mailbox unavailable",
       "The specified key does not exist.",
       "invalid_grant",
       "userRateLimitExceeded",

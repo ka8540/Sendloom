@@ -6,12 +6,14 @@ import { releaseSendReservation, reserveSendCapacity } from "@/lib/daily-send-li
 import type { FailureCode } from "@/lib/failures";
 import {
   buildGmailSendFailureMetadata,
+  classifyGmailSendError,
+  DeliveryStageError,
   getGmailRetryAfterDate,
   type GmailSendFailureMetadata
 } from "@/lib/gmail-errors";
 import {
-  getUserSafeGmailSendError,
   isGmailDailyLimitError,
+  generateRfcMessageId,
   sendEmail,
   type EmailAttachment
 } from "@/lib/provider";
@@ -21,12 +23,14 @@ import { getRedis } from "@/lib/redis";
 import { classifySendFailure, isRetryableFailure, MAX_RETRY_ATTEMPTS } from "@/lib/retry-policy";
 import {
   deferRecipientForSendWindow,
+  claimRecipientSubmission,
   enqueueRecipientJobs,
   handleInvalidRecipientSendRejection,
   markRecipientAttempt,
   pauseCampaignRunForDailyLimit,
   pauseCampaignRunForSenderLimit
 } from "@/services/campaigns";
+import { markSenderRequiresReconnect } from "@/services/senders";
 import { recordSendOnLedger } from "@/services/send-ledger";
 import { activateClaimedSequenceRun, isSequenceConsumingExecutionSlot } from "@/services/sequence-limits";
 
@@ -97,7 +101,7 @@ const sendWorker = new Worker(
       }
     });
 
-    if (["SENT", "SUPPRESSED", "INVALID"].includes(recipientJob.status)) {
+    if (!["PENDING", "RETRYING"].includes(recipientJob.status)) {
       return;
     }
 
@@ -133,6 +137,8 @@ const sendWorker = new Worker(
     }
 
     let activeReservationId: string | null = null;
+    let submitting = false;
+    let accepted = false;
 
     try {
       const dailyReservation = await reserveSendCapacity(scope);
@@ -201,7 +207,28 @@ const sendWorker = new Worker(
       const templateSnapshot = recipientJob.campaignRun.campaign.templateSnapshot as {
         attachments?: EmailAttachment[];
       };
+      if (scope.userId) {
+        const suppression = await prisma.suppression.findUnique({
+          where: { userId_email: { userId: scope.userId, email: recipientJob.recipientEmail.trim().toLowerCase() } }
+        });
+        if (suppression) {
+          await releaseSendReservation(scope, activeReservationId);
+          activeReservationId = null;
+          await markRecipientAttempt({ jobId, status: "SUPPRESSED", lastError: "On the suppression list",
+            failureCode: suppression.reason === "HARD_BOUNCE" || suppression.reason === "INVALID_EMAIL"
+              ? "HARD_BOUNCE_RECIPIENT" : "SUPPRESSED_RECIPIENT" });
+          return;
+        }
+      }
+      const rfcMessageId = generateRfcMessageId(recipientJob.campaignRun.campaign.senderProfile.fromEmail);
+      if (!await claimRecipientSubmission(recipientJob, rfcMessageId)) {
+        await releaseSendReservation(scope, activeReservationId);
+        activeReservationId = null;
+        return;
+      }
+      submitting = true;
       const response = await sendEmail({
+        rfcMessageId,
         from: `${sender.name} <${sender.fromEmail}>`,
         to: recipientJob.recipientEmail,
         subject: recipientJob.subject,
@@ -213,9 +240,11 @@ const sendWorker = new Worker(
         }
       });
 
+      accepted = true;
       await markRecipientAttempt({
         jobId,
         status: "SENT",
+        rfcMessageId: response.data?.rfcMessageId,
         providerMessageId: response.data?.id
       });
 
@@ -228,7 +257,9 @@ const sendWorker = new Worker(
         messageId: response.data?.id ?? null
       });
       activeReservationId = null;
-    } catch (error) {
+    } catch (caught) {
+      if (accepted) throw caught;
+      const error = !submitting ? new DeliveryStageError(caught instanceof Error ? caught.message : String(caught), "pre-send") : caught;
       if (activeReservationId) {
         await releaseSendReservation(scope, activeReservationId);
         activeReservationId = null;
@@ -237,8 +268,9 @@ const sendWorker = new Worker(
       const failureCode = classifySendFailure(error, {
         senderConnected: Boolean(recipientJob.campaignRun.campaign.senderProfile.oauthRefreshToken)
       });
-      const retryable = isRetryableFailure(failureCode);
-      const message = getUserSafeGmailSendError(error, failureCode);
+      const classification = classifyGmailSendError(error);
+      const retryable = isRetryableFailure(failureCode) && classification.retry === "SAFE";
+      const message = classification.message;
       const failureDetails = buildGmailSendFailureMetadata(error, {
         failureCode,
         retryable
@@ -255,8 +287,8 @@ const sendWorker = new Worker(
         failureDetails
       };
 
-      if (isGmailDailyLimitError(error)) {
-        const resumeAt = getGmailRetryAfterDate(error, GMAIL_PROVIDER_DAILY_LIMIT_RETRY_MS);
+      if (failureCode === "GMAIL_RATE_LIMITED") {
+        const resumeAt = getGmailRetryAfterDate(error, isGmailDailyLimitError(error) ? GMAIL_PROVIDER_DAILY_LIMIT_RETRY_MS : GMAIL_RATE_LIMIT_PAUSE_MS);
         await pauseCampaignRunForSenderLimit({
           runId: recipientJob.campaignRunId,
           jobId,
@@ -312,25 +344,12 @@ const sendWorker = new Worker(
         return;
       }
 
-      if (failureCode === "GMAIL_RATE_LIMITED") {
-        const resumeAt = getGmailRetryAfterDate(error, GMAIL_RATE_LIMIT_PAUSE_MS);
-        await pauseCampaignRunForSenderLimit({
-          runId: recipientJob.campaignRunId,
-          jobId,
-          message,
-          resumeAt,
-          failureDetails
-        });
-        logGmailSendFailure({
-          ...logContext,
-          nextRetryAt: resumeAt
-        });
-        return;
+      if (classification.disposition === "Paused" && classification.reason === "AUTHENTICATION_ERROR") {
+        await markSenderRequiresReconnect(recipientJob.campaignRun.campaign.senderProfileId);
       }
-
       const updated = await markRecipientAttempt({
         jobId,
-        status: "FAILED",
+        status: classification.disposition === "Invalid" ? "INVALID" : "FAILED",
         lastError: message,
         failureCode,
         failureSource: "GMAIL",

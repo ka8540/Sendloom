@@ -18,17 +18,18 @@ const h = vi.hoisted(() => {
           .filter((job) =>
             where.status?.in ? where.status.in.includes(job.status) : job.status === where.status
           )
+          .filter((job) => !where.id?.gt || job.id > where.id.gt)
           .slice(0, take ?? 1000)
           .map((job) => ({
             ...job,
             campaignRun: { campaign: { userId: job.userId, senderProfile: { userId: job.userId } } }
           })),
-      update: async ({ where, data }: Row) => {
+      updateMany: async ({ where, data }: Row) => {
         const job = state.jobs.find((entry) => entry.id === where.id);
         if (job) {
           Object.assign(job, data);
         }
-        return job;
+        return { count: job ? 1 : 0 };
       }
     },
     suppression: {
@@ -110,7 +111,7 @@ describe("findInvalidRecipientEvidence", () => {
     });
   });
 
-  it("finds evidence in old non-retryable Gmail recipient rejections with only generic safe copy", () => {
+  it("does not infer address invalidity from generic Gmail rejection copy", () => {
     expect(
       findInvalidRecipientEvidence({
         metadata: {
@@ -124,10 +125,7 @@ describe("findInvalidRecipientEvidence", () => {
         },
         lastError: "Gmail rejected this recipient."
       })
-    ).toMatchObject({
-      failureCategory: "HARD_BOUNCE_INVALID_RECIPIENT",
-      evidenceSource: "nonretryable-gmail-rejection"
-    });
+    ).toBeNull();
   });
 
   it("does not treat generic UI copy as invalid when a specific system diagnostic contradicts it", () => {
@@ -240,16 +238,13 @@ describe("reclassifyInvalidRecipientJobs", () => {
     const result = await reclassifyInvalidRecipientJobs({ apply: true });
 
     expect(result.reclassifiedCount).toBe(1);
-    expect(h.state.jobs[0]?.status).toBe("SUPPRESSED");
+    expect(h.state.jobs[0]?.status).toBe("INVALID");
     expect(h.state.jobs[0]?.metadata).toMatchObject({
-      failureCode: "HARD_BOUNCE_RECIPIENT",
-      failureCategory: "HARD_BOUNCE_INVALID_RECIPIENT",
+      failureCode: "GMAIL_SEND_REJECTED",
+      deliveryClassification: { disposition: "Invalid", recipientValidity: "UNKNOWN" },
       retryable: false
     });
-    expect(h.calls.recordSuppression[0]).toMatchObject({
-      email: "luna@example.com",
-      failureCategory: "HARD_BOUNCE_INVALID_RECIPIENT"
-    });
+    expect(h.calls.recordSuppression).toHaveLength(0);
   });
 
   it("apply is idempotent — a second run finds no remaining candidates", async () => {
@@ -321,19 +316,18 @@ describe("reclassifyInvalidRecipientJobs", () => {
 
     const byId = new Map(h.state.jobs.map((job) => [job.id, job]));
     expect(byId.get("flipped-open")?.status).toBe("SUPPRESSED");
-    expect(byId.get("suppressed-sent")?.status).toBe("SUPPRESSED");
+    expect(byId.get("suppressed-sent")?.status).toBe("SENT");
     expect(byId.get("legacy-bounced")?.status).toBe("SUPPRESSED");
     expect(byId.get("weak-text")?.status).toBe("SENT");
     expect(byId.get("replied")?.status).toBe("OPENED");
-    expect(result.reclassifiedCount).toBe(3);
+    expect(result.reclassifiedCount).toBe(2);
     expect(result.candidates.map((candidate) => candidate.previousStatus).sort()).toEqual([
       "BOUNCED",
-      "OPENED",
-      "SENT"
+      "OPENED"
     ]);
     // Every touched run's rollup counters are resynced.
     expect(new Set(h.calls.syncRunCounts)).toEqual(
-      new Set(["run-a", byId.get("suppressed-sent")?.campaignRunId, byId.get("legacy-bounced")?.campaignRunId])
+      new Set(["run-a", byId.get("legacy-bounced")?.campaignRunId])
     );
   });
 

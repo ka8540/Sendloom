@@ -4,6 +4,8 @@ import { env } from "@/lib/env";
 import type { FailureCode } from "@/lib/failures";
 import {
   buildGmailApiFailureDiagnostic,
+  classifyGmailSendError,
+  DeliveryStageError,
   GmailSendError,
   isGmailDailyLimitLikeError,
   isGmailRateLimitLikeError,
@@ -50,6 +52,7 @@ type SendArgs = {
   html: string;
   sender: SenderAuth;
   attachments?: EmailAttachment[];
+  rfcMessageId?: string;
 };
 
 const GMAIL_RECONNECT_PATTERNS = [
@@ -80,6 +83,9 @@ export function isGmailReconnectError(error: unknown) {
 }
 
 export function getUserSafeGmailSendError(error: unknown, failureCode?: FailureCode) {
+  if (failureCode === "INTERNAL_APPLICATION_ERROR" || failureCode === "DELIVERY_UNCONFIRMED" || failureCode === "GMAIL_SEND_REJECTED") {
+    return classifyGmailSendError(error).message;
+  }
   if (isGmailReconnectError(error)) {
     return GMAIL_RECONNECT_ERROR;
   }
@@ -96,10 +102,6 @@ export function getUserSafeGmailSendError(error: unknown, failureCode?: FailureC
     // Address-quality outcome, not a Sendloom failure — the recipient row
     // reads "Skipped · Email address rejected", never a generic failure.
     return GMAIL_SEND_INVALID_RECIPIENT_USER_ERROR;
-  }
-
-  if (failureCode === "GMAIL_SEND_REJECTED") {
-    return GMAIL_SEND_REJECTED_USER_ERROR;
   }
 
   return GMAIL_SEND_USER_ERROR;
@@ -131,7 +133,7 @@ async function getAttachmentPayload(attachment: EmailAttachment) {
  * reference this id, so storing it at send time gives bounce processing its
  * strongest correlation key.
  */
-function generateRfcMessageId(fromEmail: string) {
+export function generateRfcMessageId(fromEmail: string) {
   const domain = fromEmail.split("@")[1] || "sendloom.local";
   const unique = `${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 12)}`;
   return `<${unique}@${domain}>`;
@@ -214,24 +216,27 @@ export async function sendEmail(args: SendArgs) {
     throw new Error("Resend is disabled for this local setup. Switch MAIL_PROVIDER or update the provider implementation.");
   }
 
+  let accessToken: string;
+  let rawMessage: string;
+  const rfcMessageId = args.rfcMessageId ?? generateRfcMessageId(args.sender.fromEmail);
   try {
-    const accessToken = await getGoogleAccessToken(args.sender);
-    const rfcMessageId = generateRfcMessageId(args.sender.fromEmail);
-    const rawMessage = await buildRawGmailMessage(args, rfcMessageId);
-    const response = await sendGmailMessage(rawMessage, accessToken);
-
-    return {
-      data: {
-        id: response.id,
-        rfcMessageId
-      }
-    };
+    accessToken = await getGoogleAccessToken(args.sender);
+    rawMessage = await buildRawGmailMessage(args, rfcMessageId);
   } catch (error) {
-    if (isGmailReconnectError(error)) {
-      throw new Error(GMAIL_RECONNECT_ERROR);
+    if (isGmailReconnectError(error)) throw new Error(GMAIL_RECONNECT_ERROR);
+    throw new DeliveryStageError(error instanceof Error ? error.message : String(error), "pre-send");
+  }
+  try {
+    const response = await sendGmailMessage(rawMessage, accessToken);
+    return { data: { id: response.id, rfcMessageId } };
+  } catch (error) {
+    if (error instanceof GmailSendError) {
+      if (classifyGmailSendError(error).reason === "AUTHENTICATION_ERROR" && classifyGmailSendError(error).disposition === "Paused") {
+        throw new GmailSendError(GMAIL_RECONNECT_ERROR, error.diagnostic);
+      }
+      throw error;
     }
-
-    throw error;
+    throw new DeliveryStageError(error instanceof Error ? error.message : String(error), "submission");
   }
 }
 

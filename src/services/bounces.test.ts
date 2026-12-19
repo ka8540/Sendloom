@@ -377,12 +377,12 @@ function bounceMetadata() {
   };
 }
 
-function bounceFull(args: { status?: string; diagnostic?: string; recipient?: string; references?: string } = {}) {
+function bounceFull(args: { status?: string; diagnostic?: string; recipient?: string; references?: string; action?: string } = {}) {
   const statusBody = [
     "Reporting-MTA: dns; googlemail.com",
     "",
     `Final-Recipient: rfc822; ${args.recipient ?? "nmarshall@paychex.com"}`,
-    "Action: failed",
+    `Action: ${args.action ?? "failed"}`,
     `Status: ${args.status ?? "5.1.1"}`,
     `Diagnostic-Code: smtp; ${args.diagnostic ?? "550 5.1.1 User Unknown"}`
   ].join("\r\n");
@@ -717,16 +717,16 @@ describe("bounce processing", () => {
     });
   });
 
-  it("temporary 4.x.x failures neither suppress nor change the attempt", async () => {
+  it("temporary 4.x.x notifications are deferred without suppression or resend", async () => {
     const sender = seedSender();
     const sent = seedJob();
     impl.fetchMetadata = async () => bounceMetadata();
     impl.fetchFull = async () =>
-      bounceFull({ status: "4.2.2", diagnostic: "mailbox is full", references: "<sendloom-abc123@techsmail.com>" });
+      bounceFull({ status: "4.2.2", action: "delayed", diagnostic: "mailbox is full", references: "<sendloom-abc123@techsmail.com>" });
 
     await processBounce(sender, [sent]);
     expect(state.suppressions).toHaveLength(0);
-    expect(calls.markRecipientAttempt).toHaveLength(0);
+    expect(calls.markRecipientAttempt[0]).toMatchObject({ status: "FAILED", failureDetails: { deliveryClassification: { disposition: "Deferred", retry: "PROVIDER_MANAGED" } } });
     expect(sent.status).toBe("SENT");
   });
 
@@ -741,7 +741,7 @@ describe("bounce processing", () => {
     expect(state.suppressions).toHaveLength(0);
     expect(calls.markRecipientAttempt[0]).toMatchObject({
       jobId: sent.id,
-      status: "FAILED",
+      status: "INVALID",
       failureCode: "GMAIL_SEND_REJECTED"
     });
   });

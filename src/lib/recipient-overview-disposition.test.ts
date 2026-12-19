@@ -46,6 +46,6 @@ describe("recipient Overview disposition", () => {
         suppressedCount: 12,
         invalidCount: 8
       })
-    ).toEqual({ sent: 10, skipped: 12, needsAttention: 16, pending: 0 });
+    ).toEqual({ sent: 10, skipped: 20, needsAttention: 8, pending: 0 });
   });
 });

@@ -7,7 +7,7 @@
 // action, status, bounded diagnostic). Callers must never persist raw bodies —
 // nothing here retains or returns full message content.
 
-import { isInvalidRecipientDiagnosticText } from "@/lib/gmail-errors";
+import { classifyDeliveryError, type DeliveryClassification } from "@/lib/delivery-classification";
 
 // ---------------------------------------------------------------------------
 // Gmail API payload shapes (subset used here).
@@ -423,106 +423,44 @@ export type DeliveryFailureClassification = {
    * sender-account problems are never recipient faults, so they never suppress.
    */
   suppressRecipient: boolean;
+  outcome: DeliveryClassification;
 };
 
-const DOMAIN_NOT_FOUND_PATTERN = /domain not found|host(?: or domain name)? not found|no mx|nxdomain|domain does not exist/i;
-const MAILBOX_FULL_PATTERN = /mailbox (is )?full|over ?quota|quota exceeded|insufficient (system )?storage/i;
-const POLICY_PATTERN = /policy|prohibited|not authorized|access denied|blocked|blacklist|denylist|administrative/i;
-const SPAM_PATTERN = /spam|content rejected|bulk mail|junk/i;
-const AUTH_PATTERN = /dmarc|spf|dkim|authentication|not authenticated/i;
-const QUOTA_PATTERN = /sending limit|rate limit|quota for the (sender|user)|too many messages/i;
-
-/**
- * Central delivery-failure classifier. Only clear, recipient-specific 5.x.x
- * outcomes are eligible for suppression; anything ambiguous is UNKNOWN and
- * never blocks a possibly-valid address automatically.
- */
+/** Compatibility adapter for existing suppression records and bounce analytics. */
 export function classifyDeliveryFailure(input: {
   action?: string | null;
   status?: string | null;
   diagnosticCode?: string | null;
+  remoteMta?: string | null;
 }): DeliveryFailureClassification {
-  const status = input.status ?? "";
-  const statusClass = status.startsWith("5") ? 5 : status.startsWith("4") ? 4 : status.startsWith("2") ? 2 : null;
-  const diagnostic = input.diagnosticCode ?? "";
-  const action = input.action?.toLowerCase() ?? null;
-
-  const permanentFailure = (category: DeliveryFailureCategory): DeliveryFailureClassification => ({
-    category,
-    permanence: "permanent",
-    suppressRecipient: true
+  const outcome = classifyDeliveryError({
+    stage: "dsn", action: input.action, enhancedStatusCode: input.status,
+    diagnostic: input.diagnosticCode, remoteHost: input.remoteMta
   });
-  const temporary = (category: DeliveryFailureCategory): DeliveryFailureClassification => ({
-    category,
-    permanence: "temporary",
-    suppressRecipient: false
-  });
-
-  // Successful/relayed actions are not failures at all — indeterminate no-ops.
-  if (action === "delivered" || action === "relayed" || action === "expanded" || statusClass === 2) {
-    return { category: "UNKNOWN_DELIVERY_FAILURE", permanence: "indeterminate", suppressRecipient: false };
-  }
-
-  // Temporary class first: a 4.x.x is never a permanent recipient failure.
-  if (statusClass === 4 || action === "delayed") {
-    if (MAILBOX_FULL_PATTERN.test(diagnostic) || /^4\.2\.2$/.test(status)) {
-      return temporary("SOFT_BOUNCE_MAILBOX_FULL");
-    }
-    return temporary("SOFT_BOUNCE_TEMPORARY_FAILURE");
-  }
-
-  // Sender-account signals — never the recipient's fault.
-  if (QUOTA_PATTERN.test(diagnostic)) {
-    return { category: "SENDER_QUOTA_FAILURE", permanence: "temporary", suppressRecipient: false };
-  }
-  if (AUTH_PATTERN.test(diagnostic) || /^5\.7\.(1|5|9|2[0-9])$/.test(status)) {
-    // 5.7.x family: authentication/policy — the address may be perfectly valid.
-    if (AUTH_PATTERN.test(diagnostic)) {
-      return { category: "SENDER_AUTHENTICATION_FAILURE", permanence: "indeterminate", suppressRecipient: false };
-    }
-  }
-
-  // A specific permanent RECIPIENT-address rejection wins over generic policy
-  // wording in the same diagnostic. For example, Exchange reports a missing
-  // recipient as "550 5.4.1 Recipient address rejected: Access denied". The
-  // address evidence is authoritative; "access denied" alone remains policy.
-  // This uses the same narrow signature helper as synchronous Gmail failures
-  // and the persisted-row repair path so all three entry points agree.
-  const invalidRecipientDiagnostic = isInvalidRecipientDiagnosticText(`${status} ${diagnostic}`);
-  if ((statusClass === 5 || (!status && action === "failed")) && invalidRecipientDiagnostic) {
-    return permanentFailure(
-      /^5\.1\.2$/.test(status) || DOMAIN_NOT_FOUND_PATTERN.test(diagnostic)
-        ? "HARD_BOUNCE_DOMAIN_NOT_FOUND"
-        : "HARD_BOUNCE_MAILBOX_NOT_FOUND"
-    );
-  }
-
-  if (status.startsWith("5.7") || POLICY_PATTERN.test(diagnostic)) {
-    if (SPAM_PATTERN.test(diagnostic)) {
-      return { category: "SPAM_REJECTION", permanence: "indeterminate", suppressRecipient: false };
-    }
-    return { category: "POLICY_REJECTION", permanence: "indeterminate", suppressRecipient: false };
-  }
-  if (SPAM_PATTERN.test(diagnostic)) {
-    return { category: "SPAM_REJECTION", permanence: "indeterminate", suppressRecipient: false };
-  }
-
-  // Permanent recipient failures identified by code alone. Recipient-specific
-  // diagnostics (including all 5.1.x address wordings) were handled above.
-  const enhanced = status;
-  // Remaining 5.1.x codes are NOT recipient faults by code alone: 5.1.0 is
-  // "other address status" and 5.1.7/5.1.8 are SENDER-address problems.
-  // Without corroborating recipient diagnostics they fall through to UNKNOWN.
-  if (/^5\.2\.1$/.test(enhanced)) {
-    // Mailbox disabled — permanent recipient failure.
-    return permanentFailure("HARD_BOUNCE_PERMANENT_MAILBOX_FAILURE");
-  }
-  if (/^5\.2\.2$/.test(enhanced) || MAILBOX_FULL_PATTERN.test(diagnostic)) {
-    // Full mailbox: not proof the address is invalid — keep it retryable.
-    return temporary("SOFT_BOUNCE_MAILBOX_FULL");
-  }
-  // Everything else in 5.x.x (or codeless) is ambiguous — never auto-suppress.
-  return { category: "UNKNOWN_DELIVERY_FAILURE", permanence: "indeterminate", suppressRecipient: false };
+  const categories: Partial<Record<DeliveryClassification["reason"], DeliveryFailureCategory>> = {
+    INVALID_RECIPIENT: "HARD_BOUNCE_MAILBOX_NOT_FOUND",
+    RECIPIENT_NOT_FOUND: "HARD_BOUNCE_MAILBOX_NOT_FOUND",
+    RECIPIENT_DIRECTORY_REJECTED: "HARD_BOUNCE_MAILBOX_NOT_FOUND",
+    INVALID_DOMAIN: "HARD_BOUNCE_DOMAIN_NOT_FOUND",
+    MAILBOX_DISABLED: "HARD_BOUNCE_PERMANENT_MAILBOX_FAILURE",
+    MAILBOX_FULL: "SOFT_BOUNCE_MAILBOX_FULL",
+    DELIVERY_DELAYED: "SOFT_BOUNCE_TEMPORARY_FAILURE",
+    RECIPIENT_RATE_LIMITED: "SOFT_BOUNCE_TEMPORARY_FAILURE",
+    SPAM_REJECTED: "SPAM_REJECTION",
+    RECIPIENT_POLICY_REJECTED: "POLICY_REJECTION",
+    SPF_FAILED: "SENDER_AUTHENTICATION_FAILURE",
+    DKIM_FAILED: "SENDER_AUTHENTICATION_FAILURE",
+    DMARC_FAILED: "SENDER_AUTHENTICATION_FAILURE",
+    AUTHENTICATION_ERROR: "SENDER_AUTHENTICATION_FAILURE",
+    SENDING_LIMIT_EXCEEDED: "SENDER_QUOTA_FAILURE",
+    RATE_LIMITED: "SENDER_QUOTA_FAILURE"
+  };
+  return {
+    category: categories[outcome.reason] ?? "UNKNOWN_DELIVERY_FAILURE",
+    permanence: outcome.disposition === "Invalid" ? "permanent" : outcome.disposition === "Deferred" || outcome.disposition === "Paused" ? "temporary" : "indeterminate",
+    suppressRecipient: outcome.recipientValidity === "INVALID",
+    outcome
+  };
 }
 
 /** Short, user-safe reason for a classified failure — never provider internals. */
