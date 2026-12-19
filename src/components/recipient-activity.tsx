@@ -132,16 +132,22 @@ export function RecipientActivity({
                     <span className={styles.email} title={item.email}>
                       {item.email}
                     </span>
-                    <span className={styles.name}>{item.name ?? "Name unavailable"}</span>
+                    <span className={styles.name} title={item.name ?? undefined}>{item.name ?? "Name unavailable"}</span>
                   </div>
                   <span
                     className={styles.badge}
                     data-tone={item.tone}
                     data-engaged={item.engaged ? "true" : undefined}
+                    title={item.statusLabel}
                   >
-                    {item.statusLabel}
+                    {item.statusLabel === "Delivery unconfirmed" ? (
+                      <>
+                        <span aria-hidden="true">Unconfirmed</span>
+                        <span className={styles.srOnly}>{item.statusLabel}</span>
+                      </>
+                    ) : item.statusLabel}
                   </span>
-                  <p className={styles.message} title={item.hint ?? undefined}>
+                  <p className={styles.message} title={item.hint ? `${item.message} ${item.hint}` : item.message}>
                     {item.message}
                     {item.hint ? <span className={styles.srOnly}> {item.hint}</span> : null}
                   </p>
