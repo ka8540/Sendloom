@@ -1593,12 +1593,58 @@
   gap: 1.25rem;
 }
 
-.panelTitleIcon {
-  width: 1rem;
-  height: 1rem;
-  margin-right: 0.35rem;
-  vertical-align: -0.12em;
-  color: var(--accent);
+.emailFormatCard {
+  container-type: inline-size;
+  min-width: 0;
+  gap: 1rem;
+}
+
+.formatHeader {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.formatHeading,
+.formatMetricHeading {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.formatHeading > div,
+.formatMetricHeading > div {
+  min-width: 0;
+}
+
+.formatHeading .panelTitle {
+  font-size: 1.25rem;
+}
+
+.formatIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.6rem;
+  background: var(--accent-soft-strong);
+  color: var(--accent-strong);
+}
+
+.formatHeading .formatIcon {
+  width: 2.35rem;
+  height: 2.35rem;
+}
+
+.formatIcon svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.formatHeading .formatIcon svg {
+  width: 1.3rem;
+  height: 1.3rem;
 }
 
 /* Persistent "inferred, not verified" reminder at the panel level. */
@@ -1644,16 +1690,104 @@
   background: var(--accent);
 }
 
+.formatOverview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 0.8rem;
+}
+
+.formatDetails,
+.evidencePanel {
+  display: grid;
+  align-content: start;
+  gap: 0.7rem;
+  min-width: 0;
+  padding: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--surface-soft);
+}
+
 .companyMetaGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.9rem;
+}
+
+.formatMetric {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.formatMetric + .formatMetric {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 0.9rem;
+}
+
+.formatLabel {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.formatMetricValue {
+  font-size: 1.55rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.formatMetricValue .patternCode {
+  border-radius: 0.45rem;
+  color: var(--accent-strong);
+  background: var(--accent-soft-strong);
+  display: inline-block;
+}
+
+.formatConfidenceLabel {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.formatConfidenceLabel[data-confidence="LOW"] {
+  color: var(--warning);
+}
+
+.formatConfidenceLabel[data-confidence="UNAVAILABLE"] {
+  color: var(--muted);
+}
+
+.formatMetadata {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.9rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--line);
+}
+
+.formatMetadataItem {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.formatMetadataItem > svg {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  color: var(--muted);
 }
 
 .metaItem {
   display: grid;
-  gap: 0.35rem;
+  gap: 0.2rem;
   align-content: start;
+  min-width: 0;
 }
 
 .metaLabel {
@@ -1676,65 +1810,112 @@
 }
 
 .evidencePanel {
-  display: grid;
-  gap: 0.45rem;
-  padding-top: 0.2rem;
+  gap: 0.65rem;
+}
+
+.evidenceHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.65rem;
+}
+
+.formatSectionTitle {
+  margin: 0;
+  color: var(--text);
+  font-weight: 700;
+  font-size: 0.95rem;
 }
 
 .evidenceList {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.55rem;
+  display: grid;
+  gap: 0.5rem;
 }
 
-.evidenceAgreement {
-  color: var(--muted);
+.evidenceAgreement,
+.evidenceAgreement > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
   font-size: 0.78rem;
+  font-weight: 600;
   line-height: 1.35;
 }
 
+.evidenceAgreement > span {
+  flex-wrap: nowrap;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.evidenceAgreement svg {
+  flex: none;
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+.evidenceSupport {
+  color: var(--accent-strong);
+}
+
+.evidenceConflict {
+  color: var(--warning);
+}
+
 .evidenceItem {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 0.45rem;
-  max-width: 100%;
-  padding: 0.45rem 0.6rem;
-  border-radius: 0.7rem;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.6rem 0.7rem;
+  border-radius: 0.65rem;
   border: 1px solid var(--line);
-  background: var(--surface-soft);
+  background: var(--surface-strong);
   color: var(--text);
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
-.evidenceItem > span:first-child {
-  overflow-wrap: anywhere;
-}
-
-.evidenceItem a,
-.evidenceSource {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: var(--muted);
+  font-size: 0.86rem;
   font-weight: 600;
   text-decoration: none;
 }
 
-.evidenceItem a:hover {
+.evidenceContent {
+  display: grid;
+  flex: 1;
+  gap: 0.16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.evidenceSource {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+a.evidenceItem:hover {
+  border-color: var(--field-focus);
+  background: var(--surface-hover);
+}
+
+a.evidenceItem:hover .evidenceSource {
   color: var(--link);
   text-decoration: underline;
 }
 
-.evidenceItem svg {
-  width: 0.8rem;
-  height: 0.8rem;
+.evidenceIcon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted);
 }
 
 .formatActions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: 0.8rem;
-  padding-top: 0.85rem;
+  padding-top: 0.75rem;
   border-top: 1px solid var(--line);
 }
 
@@ -1746,7 +1927,68 @@
 .formatButtonRow {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.formatButtonRow button {
+  min-height: 2.75rem;
+  padding-inline: 0.9rem;
+  font-size: 0.88rem;
+}
+
+.formatButtonRow .formatPrimaryButton {
+  background: var(--accent);
+}
+
+.formatActions .editorShell {
+  grid-column: 1 / -1;
+}
+
+.emailFormatCard a:focus-visible,
+.emailFormatCard button:focus-visible {
+  outline: 2px solid var(--field-focus);
+  outline-offset: 2px;
+}
+
+@container (max-width: 52rem) {
+  .formatOverview,
+  .formatActions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .formatButtonRow {
+    justify-content: flex-start;
+  }
+
+  .formatActions .manualFormatGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 29rem) {
+  .companyMetaGrid,
+  .formatMetadata,
+  .formatActions .sourceRefreshRow,
+  .formatActions .manualFormatGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .formatMetric + .formatMetric {
+    border-inline-start: none;
+    padding-inline-start: 0;
+    border-top: 1px solid var(--line);
+    padding-top: 0.9rem;
+  }
+
+  .formatButtonRow button {
+    flex: 1 1 auto;
+  }
+
+  .formatHeader .inferredTag {
+    white-space: normal;
+  }
 }
 
 .sourceRefreshRow {
@@ -3140,6 +3382,7 @@
     animation: none;
   }
 
+  .confidenceTick,
   .refreshButton,
   .secondaryButton,
   .primaryButton,

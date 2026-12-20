@@ -15,6 +15,9 @@ import {
   AtSign,
   Building2,
   Check,
+  CircleCheck,
+  Clock3,
+  CodeXml,
   ChevronDown,
   Compass,
   ChevronLeft,
@@ -23,9 +26,14 @@ import {
   Download,
   ExternalLink,
   FileSpreadsheet,
+  FileText,
+  Globe,
   Info,
   LoaderCircle,
+  Link2,
+  Mail,
   MapPin,
+  Pencil,
   Search,
   Sparkles,
   Trash2,
@@ -2263,7 +2271,7 @@ function ConfidenceIndicator({ level }: { level: ConfidenceLevel }) {
   const ticks = CONFIDENCE_TICKS[level] ?? 0;
   return (
     <span className={styles.confidenceIndicator}>
-      <BadgePill badge={badge} />
+      <span className={styles.formatConfidenceLabel} data-confidence={level} title={badge.hint}>{badge.label}</span>
       <span className={styles.confidenceTicks} aria-hidden="true">
         {[0, 1, 2].map((index) => (
           <span key={index} className={`${styles.confidenceTick} ${index < ticks ? styles.confidenceTickOn : ""}`} />
@@ -2311,7 +2319,7 @@ function isEmailFormatProviderFailure(company: CompanyDetail): boolean {
   return !["NOT_ATTEMPTED", "FOUND", "NO_EVIDENCE"].includes(company.emailFormatDiscoveryStatus);
 }
 
-function EmailFormatPanel({
+export function EmailFormatPanel({
   company,
   loading,
   refreshingFormat,
@@ -2391,20 +2399,21 @@ function EmailFormatPanel({
     patternEvidence: company.patternEvidence
   });
   const aiRunning = refreshingFormat && actionMode === "ai-refresh";
+  const limitedEvidence = evidenceSummary.startsWith("Limited evidence");
+  const [supportSummary, conflictSummary] = evidenceSummary.split(" · ");
   return (
     <section
-      className={`card ${styles.companyCard}`}
+      className={`card ${styles.companyCard} ${styles.emailFormatCard}`}
       data-discover-tour="company-details"
       aria-label="Email format intelligence"
     >
-      <div className={styles.panelHeader}>
-        <div>
-          <h2 className={styles.panelTitle}>
-            <AtSign aria-hidden="true" className={styles.panelTitleIcon} /> Email format
-          </h2>
-          <p className={styles.panelSubtitle}>
-            {discoveryMessage}
-          </p>
+      <div className={`${styles.panelHeader} ${styles.formatHeader}`}>
+        <div className={styles.formatHeading}>
+          <span className={styles.formatIcon}><AtSign aria-hidden="true" /></span>
+          <div>
+            <h2 className={styles.panelTitle}>Email format</h2>
+            <p className={styles.panelSubtitle}>{discoveryMessage}</p>
+          </div>
         </div>
         {hasEmailFormat && (
           <span className={styles.inferredTag} title="Generated addresses are inferred until verified.">
@@ -2412,73 +2421,103 @@ function EmailFormatPanel({
           </span>
         )}
       </div>
-      <div className={styles.companyMetaGrid}>
-        <div className={styles.metaItem}>
-          <span className={styles.metaLabel}>Company website</span>
-          <span className={styles.metaValue}>{websiteDomain ?? "Unavailable"}</span>
-        </div>
-        <div className={styles.metaItem}>
-          <span className={styles.metaLabel}>Email domain</span>
-          <span className={styles.metaValue}>{company.emailDomain ?? "Unavailable"}</span>
-          {domainDiffers && <span className={styles.metaHint}>Different from website</span>}
-        </div>
-        <div className={styles.metaItem}>
-          <span className={styles.metaLabel}>Email pattern</span>
-          <span className={styles.metaValue}>
-            {company.emailPattern ? <code className={styles.patternCode}>{company.emailPattern}</code> : "—"}
-          </span>
-        </div>
-        <div className={styles.metaItem}>
-          <span className={styles.metaLabel}>Email confidence</span>
-          <ConfidenceIndicator level={emailConfidence} />
-        </div>
-        <div className={styles.metaItem}>
-          <span className={styles.metaLabel}>Pattern confidence</span>
-          <ConfidenceIndicator level={company.patternConfidence} />
-        </div>
-        {company.emailFormatDiscoveredAt && (
-          <div className={styles.metaItem}>
-            <span className={styles.metaLabel}>Last checked</span>
-            <span className={styles.metaValue}>{formatDateTime(company.emailFormatDiscoveredAt)}</span>
+      <div className={styles.formatOverview}>
+        <div className={styles.formatDetails}>
+          <div className={styles.companyMetaGrid}>
+            <div className={styles.formatMetric}>
+              <div className={styles.formatMetricHeading}>
+                <span className={styles.formatIcon}><Mail aria-hidden="true" /></span>
+                <div className={styles.metaItem}>
+                  <span className={styles.formatLabel}>Email domain</span>
+                  <span className={styles.formatMetricValue}>{company.emailDomain ?? "Unavailable"}</span>
+                  {domainDiffers && <span className={styles.metaHint}>Different from website</span>}
+                </div>
+              </div>
+              <div className={styles.metaItem}>
+                <span className={styles.formatLabel}>Email confidence</span>
+                <ConfidenceIndicator level={emailConfidence} />
+              </div>
+            </div>
+            <div className={styles.formatMetric}>
+              <div className={styles.formatMetricHeading}>
+                <span className={styles.formatIcon}><CodeXml aria-hidden="true" /></span>
+                <div className={styles.metaItem}>
+                  <span className={styles.formatLabel}>Email pattern</span>
+                  <span className={styles.formatMetricValue}>
+                    {company.emailPattern ? <code className={styles.patternCode}>{company.emailPattern}</code> : "—"}
+                  </span>
+                </div>
+              </div>
+              <div className={styles.metaItem}>
+                <span className={styles.formatLabel}>Pattern confidence</span>
+                <ConfidenceIndicator level={company.patternConfidence} />
+              </div>
+            </div>
           </div>
-        )}
-      </div>
-      <div className={styles.evidencePanel} data-discover-tour="email-evidence">
-        <span className={styles.metaLabel}>Evidence</span>
-        {firstDomainEvidence || firstPatternEvidence ? (
-          <div className={styles.evidenceList}>
-            {firstDomainEvidence && (
-              <EvidenceItem
-                label={`Email domain: ${firstDomainEvidence.emailDomain}`}
-                sourceName={firstDomainEvidence.sourceName}
-                sourceUrl={firstDomainEvidence.sourceUrl}
-              />
-            )}
-            {firstPatternEvidence && (
-              <EvidenceItem
-                label={`Pattern: ${firstPatternEvidence.pattern}`}
-                sourceName={firstPatternEvidence.sourceName}
-                sourceUrl={firstPatternEvidence.sourceUrl}
-              />
+          <div className={styles.formatMetadata}>
+            <div className={styles.formatMetadataItem}>
+              <Globe aria-hidden="true" />
+              <div className={styles.metaItem}>
+                <span className={styles.formatLabel}>Company website</span>
+                <span className={styles.metaValue}>{websiteDomain ?? "Unavailable"}</span>
+              </div>
+            </div>
+            {company.emailFormatDiscoveredAt && (
+              <div className={styles.formatMetadataItem}>
+                <Clock3 aria-hidden="true" />
+                <div className={styles.metaItem}>
+                  <span className={styles.formatLabel}>Last checked</span>
+                  <span className={styles.metaValue}>{formatDateTime(company.emailFormatDiscoveredAt)}</span>
+                </div>
+              </div>
             )}
           </div>
-        ) : (
-          <span className={styles.metaHint}>{discoveryMessage}</span>
-        )}
-        <span className={styles.evidenceAgreement}>{evidenceSummary}</span>
+        </div>
+        <div className={styles.evidencePanel} data-discover-tour="email-evidence">
+          <div className={styles.evidenceHeader}>
+            <h3 className={styles.formatSectionTitle}>Evidence</h3>
+            <span className={styles.evidenceAgreement}>
+              {limitedEvidence ? (
+                <span className={styles.evidenceConflict}><AlertCircle aria-hidden="true" />{evidenceSummary}</span>
+              ) : (
+                <>
+                  <span className={styles.evidenceSupport}><CircleCheck aria-hidden="true" />{supportSummary}</span>
+                  {conflictSummary && <span className={styles.evidenceConflict}><AlertCircle aria-hidden="true" />{conflictSummary}</span>}
+                </>
+              )}
+            </span>
+          </div>
+          {firstDomainEvidence || firstPatternEvidence ? (
+            <div className={styles.evidenceList}>
+              {firstDomainEvidence && (
+                <EvidenceItem
+                  label={`Email domain: ${firstDomainEvidence.emailDomain}`}
+                  sourceName={firstDomainEvidence.sourceName}
+                  sourceUrl={firstDomainEvidence.sourceUrl}
+                />
+              )}
+              {firstPatternEvidence && (
+                <EvidenceItem
+                  label={`Pattern: ${firstPatternEvidence.pattern}`}
+                  sourceName={firstPatternEvidence.sourceName}
+                  sourceUrl={firstPatternEvidence.sourceUrl}
+                />
+              )}
+            </div>
+          ) : (
+            <span className={styles.metaHint}>{discoveryMessage}</span>
+          )}
+        </div>
       </div>
       <div className={styles.formatActions}>
         <div className={styles.formatActionText}>
-          <span className={styles.metaLabel}>Email format controls</span>
-          <span className={styles.metaHint}>
-            One correction at a time — search public evidence with AI, parse a trusted source URL, or set the format
-            manually.
-          </span>
+          <h3 className={styles.formatSectionTitle}>Email format controls</h3>
+          <span className={styles.metaHint}>One correction at a time.</span>
         </div>
         <div className={styles.formatButtonRow} role="group" aria-label="Email format corrections">
           <button
             type="button"
-            className={styles.secondaryButton}
+            className={`${styles.primaryButton} ${styles.formatPrimaryButton}`}
             onClick={() => onDiscoverEmailFormat(company, hasEmailFormat)}
             disabled={refreshingFormat}
             data-discover-tour="refresh-ai"
@@ -2495,7 +2534,7 @@ function EmailFormatPanel({
             aria-expanded={actionMode === "source-url"}
             data-discover-tour="source-url"
           >
-            Use source URL
+            <Link2 aria-hidden="true" /> Use source URL
           </button>
           <button
             type="button"
@@ -2506,7 +2545,7 @@ function EmailFormatPanel({
             aria-expanded={actionMode === "manual-fix"}
             data-discover-tour="manual-format"
           >
-            Fix manually
+            <Pencil aria-hidden="true" /> Fix manually
           </button>
         </div>
         {/* ONE stable editor container — it swaps its contents by mode, so the
@@ -2607,17 +2646,22 @@ function EvidenceItem({ label, sourceName, sourceUrl }: { label: string; sourceN
   // Historical Hunter evidence can still inform an inference without bringing
   // the retired Finder provider name into the Discover workspace.
   const displaySourceName = /hunter/i.test(sourceName) ? "Public email format source" : sourceName;
-  return (
-    <span className={styles.evidenceItem}>
-      <span>{label}</span>
-      {sourceUrl ? (
-        <a href={sourceUrl} target={EXTERNAL_LINK_TARGET} rel={EXTERNAL_LINK_REL}>
-          {displaySourceName} <ExternalLink aria-hidden="true" />
-        </a>
-      ) : (
+  const content = (
+    <>
+      <FileText aria-hidden="true" className={styles.evidenceIcon} />
+      <span className={styles.evidenceContent}>
+        <span>{label}</span>
         <span className={styles.evidenceSource}>{displaySourceName}</span>
-      )}
-    </span>
+      </span>
+      {sourceUrl && <ExternalLink aria-hidden="true" className={styles.evidenceIcon} />}
+    </>
+  );
+  return sourceUrl ? (
+    <a className={styles.evidenceItem} href={sourceUrl} target={EXTERNAL_LINK_TARGET} rel={EXTERNAL_LINK_REL}>
+      {content}
+    </a>
+  ) : (
+    <span className={styles.evidenceItem}>{content}</span>
   );
 }
 

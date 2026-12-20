@@ -2444,7 +2444,9 @@ language.
   AI** once a format exists, which forces past the cache), **Use source URL** (a
   direct public page parsed deterministically by `refreshCompanyEmailFormat`, no
   web search), and **Fix manually**. On success the card shows email domain,
-  pattern, confidence, source chips, and a compact agreement/conflict count. When
+  pattern and their respective confidence indicators in one pane, with linked
+  source cards and agreement/conflict counts alongside. The correction controls
+  sit below; the panes stack on narrow screens in both themes. When
   unavailable it explains the three options. All three paths regenerate existing
   people emails as inferred, never `VERIFIED`. Rate-limit and not-configured
   errors surface as safe messages.
