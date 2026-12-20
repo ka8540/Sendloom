@@ -1301,6 +1301,7 @@ The sequence detail surface includes setup state, schedule labels, validation bl
 - Locking setup while active runs are sending.
 - Recipient activity pagination.
 - Better action hierarchy and dropdown controls.
+- A responsive four-column delivery strip with audience size, successful sends (provider acceptance, not inbox confirmation), skipped/invalid recipients, and needs attention. Percentages use the displayed run’s audience; pending recipients are not included in processed counts. All outcomes use the existing shared recipient classification.
 
 ### Light/Dark Theme
 

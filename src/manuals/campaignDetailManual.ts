@@ -39,7 +39,7 @@ export const campaignDetailManual: ManualConfig = {
     {
       id: "metrics",
       title: "Delivery stats",
-      body: "Track audience size, delivered emails, and recipients skipped because they are invalid or excluded.",
+      body: "Track audience size, successful sends, skipped or invalid recipients, and send issues that need attention. Percentages refer to the displayed run.",
       selector: '[data-tour-sequence-detail="delivery-stats"]',
       placement: "bottom"
     },

@@ -1,12 +1,16 @@
 import { readFileSync } from "node:fs";
 
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+
+import { SequenceDetailMetrics } from "./[id]/sequence-detail-metrics";
 
 // Source-level guarantees for the sequence detail metric cards. The page is a
 // server component (not renderable in the node test environment), so these
 // follow the repo's node-only source-assertion convention: the cards must be
 // wired to the shared per-recipient disposition classification so invalid
-// recipient bounces can never inflate Delivered or vanish from the summary.
+// recipient bounces can never inflate Successful sends or vanish from the summary.
 
 const DETAIL_PAGE = readFileSync("src/app/(app)/campaigns/[id]/page.tsx", "utf8");
 const DETAIL_CSS = readFileSync("src/app/(app)/campaigns/[id]/page.module.css", "utf8");
@@ -25,21 +29,70 @@ describe("sequence detail metric cards — truthful recipient rollups", () => {
     expect(DETAIL_PAGE).toContain("summarizeRecipientOverviewDispositions(dispositionJobs)");
   });
 
-  it("derives Delivered from the disposition classification, never raw sent+opened+clicked counters", () => {
-    // A hard-bounced recipient stuck in an engagement status (false pixel
-    // "open") must not count as delivered.
-    expect(DETAIL_PAGE).toContain("const deliveredCount = dispositionCounts.sent");
+  it("passes all outcomes and the displayed audience from the same run to the strip", () => {
+    expect(DETAIL_PAGE).toContain("counts={dispositionCounts}");
+    expect(DETAIL_PAGE).toContain("audienceSize={displayRun?.totalRecipients ?? campaign.import.rowCount ?? 0}");
+    expect(DETAIL_PAGE).toContain("isFromPreviousRun={isFromPreviousRun}");
     expect(DETAIL_PAGE).not.toMatch(/sentCount\s*\?\?\s*0\)\s*\+\s*\(run\?\.openedCount/);
   });
 
-  it("shows exactly three compact summary cards with no Replies card", () => {
-    expect(DETAIL_PAGE.match(/<article className=\{styles\.metricCard\}>/g)).toHaveLength(3);
-    expect(DETAIL_PAGE).toContain("Audience size");
-    expect(DETAIL_PAGE).toContain("Delivered");
-    expect(DETAIL_PAGE).toContain("Skipped / invalid");
-    expect(DETAIL_PAGE).toContain("Invalid or excluded recipients");
-    expect(DETAIL_PAGE).not.toContain('<span className={styles.metricLabel}>Replies</span>');
-    expect(DETAIL_PAGE).toMatch(/skippedCount > 0 \? ` · \$\{skippedCount\} skipped`/);
+  it("renders exactly four metrics with actual counts and one-decimal percentages", () => {
+    const html = renderToStaticMarkup(createElement(SequenceDetailMetrics, {
+      audienceSize: 35,
+      counts: { sent: 18, skipped: 17, needsAttention: 0, pending: 0 },
+      hasRun: true,
+      isFromPreviousRun: false
+    }));
+    expect(html.match(/<article/g)).toHaveLength(4);
+    expect(html).toContain("Audience size");
+    expect(html).toContain("Successful sends");
+    expect(html).toContain("Skipped / invalid");
+    expect(html).toContain("Needs attention");
+    expect(html).toContain("Accepted by provider");
+    expect(html).toContain("100% processed");
+    expect(html).toContain("51.4% of audience");
+    expect(html).toContain("48.6% of audience");
+    expect(html).toContain("0% of audience");
+    expect(html).toContain('data-tone="neutral"');
+    expect(html).not.toContain("Replies");
+  });
+
+  it("distinguishes real issues, pending recipients and previous-run context", () => {
+    const html = renderToStaticMarkup(createElement(SequenceDetailMetrics, {
+      audienceSize: 20,
+      counts: { sent: 5, skipped: 3, needsAttention: 2, pending: 10 },
+      hasRun: true,
+      isFromPreviousRun: true
+    }));
+    expect(html).toContain("50% processed");
+    expect(html).toContain("25% of audience");
+    expect(html).toContain("15% of audience");
+    expect(html).toContain("10% of audience");
+    expect(html).toContain("Last run");
+    expect(html).toContain('data-tone="attention"');
+    expect(html).not.toContain("No issues reported");
+  });
+
+  it("does not fabricate percentages before launch or divide by a zero audience", () => {
+    const counts = { sent: 0, skipped: 0, needsAttention: 0, pending: 0 };
+    for (const hasRun of [false, true]) {
+      const html = renderToStaticMarkup(createElement(SequenceDetailMetrics, {
+        audienceSize: hasRun ? 0 : 30,
+        counts,
+        hasRun,
+        isFromPreviousRun: false
+      }));
+      expect(html).toContain(hasRun ? "No recipients" : "Not launched");
+      expect(html).not.toMatch(/NaN|Infinity|% of audience/);
+    }
+  });
+
+  it("uses the shared unified strip with four, two and one columns", () => {
+    expect(DETAIL_CSS).toMatch(/\.metrics\s*\{[^}]*grid-template-columns:\s*repeat\(4,/);
+    expect(DETAIL_CSS).toContain("@container (max-width: 1110px)");
+    expect(DETAIL_CSS).toContain("@container (max-width: 620px)");
+    expect(DETAIL_CSS).toContain(".metricCard + .metricCard::before");
+    expect(DETAIL_PAGE).toContain('data-tour-sequence-detail="delivery-stats"');
   });
 
   it("keeps Needs attention for real failures only without replacing the skipped metric", () => {
