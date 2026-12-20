@@ -1,7 +1,9 @@
 .root {
   display: grid;
-  gap: 1.02rem;
+  gap: 1.05rem;
   align-content: start;
+  min-width: 0;
+  container-type: inline-size;
 }
 
 /* ---------- Header ---------- */
@@ -30,23 +32,24 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.5rem;
+  gap: 0.65rem;
+  flex-shrink: 0;
 }
 
-.headerIconAction {
+.headerActions :global(.field-icon-button).headerIconAction {
   flex-shrink: 0;
   border-radius: 999px;
 }
 
-.headerIconActionPrimary {
+.headerActions :global(.field-icon-button).headerIconActionPrimary {
   border-color: color-mix(in srgb, var(--accent) 32%, transparent);
   background: color-mix(in srgb, var(--accent-soft) 84%, var(--surface-strong) 16%);
   color: var(--accent-strong);
   box-shadow: 0 10px 22px rgba(28, 42, 70, 0.08);
 }
 
-.headerIconActionPrimary:hover:not(:disabled),
-.headerIconActionPrimary:focus-visible {
+.headerActions :global(.field-icon-button).headerIconActionPrimary:hover:not(:disabled),
+.headerActions :global(.field-icon-button).headerIconActionPrimary:focus-visible {
   border-color: color-mix(in srgb, var(--accent) 48%, transparent);
   background: color-mix(in srgb, var(--accent-soft-strong) 76%, var(--surface-strong) 24%);
 }
@@ -84,75 +87,166 @@
   flex-shrink: 0;
 }
 
-/* ---------- Config list ---------- */
+/* ---------- Compact configuration grid ---------- */
 
 .configList {
   display: grid;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface-muted);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  min-width: 0;
 }
 
 .configRow {
-  position: relative;
   display: grid;
-  grid-template-columns: minmax(6.8rem, 0.42fr) minmax(0, 1fr);
-  gap: 0.24rem 0.9rem;
-  align-items: center;
-  padding: 0.78rem 0.86rem;
+  align-content: start;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.7rem 0.75rem;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-muted) 97%, var(--text) 3%);
 }
 
-.configList .configRow:first-child {
-  border-top-left-radius: 14px;
-  border-top-right-radius: 14px;
+.configWide {
+  grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.75rem;
 }
 
-.configList .configRow:last-child {
-  border-bottom-left-radius: 14px;
-  border-bottom-right-radius: 14px;
+.configIcon {
+  display: grid;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 9px;
+  flex-shrink: 0;
 }
 
-.configRow + .configRow {
-  border-top: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
+.configIcon svg {
+  width: 1.12rem;
+  height: 1.12rem;
+}
+
+.configIconSequence {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.configIconList {
+  color: var(--link);
+  background: color-mix(in srgb, var(--link) 10%, var(--surface));
+}
+
+.configContent {
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  min-width: 0;
 }
 
 .configLabelRow {
   display: flex;
   align-items: center;
-  gap: 0.3rem;
-  grid-column: 1;
+  gap: 0.42rem;
+  min-width: 0;
+}
+
+.configLabelRow svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex-shrink: 0;
+}
+
+.templateIcon {
+  color: var(--warning);
+}
+
+.senderIcon {
+  color: var(--accent-strong);
 }
 
 .configLabel {
   color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.055em;
-  text-transform: uppercase;
-}
-
-.configValue {
-  grid-column: 2;
-  color: var(--text);
-  font-size: 1rem;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  font-size: 0.81rem;
+  font-weight: 550;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
+.configValue {
+  color: var(--text);
+  font-size: 0.98rem;
+  font-weight: 650;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.configWide .configValue,
+.configWide .selectValue {
+  text-wrap: balance;
+}
+
+.sequenceName {
+  font-size: 1.1rem;
+}
+
 .configMeta {
-  grid-column: 2;
   color: var(--muted);
-  font-size: 0.88rem;
-  line-height: 1.5;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .warningText {
-  grid-column: 2;
   color: var(--warning);
-  font-size: 0.88rem;
+  font-size: 0.8rem;
   font-weight: 650;
   line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.timingRow {
+  position: relative;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 1rem;
+  padding: 0.7rem 0.75rem;
+  min-width: 0;
+  border-radius: 10px;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.timingLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  font-weight: 600;
+  font-size: 0.82rem;
+}
+
+.timingLabel > svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex-shrink: 0;
+}
+
+.timingLabel .infoTip {
+  color: var(--accent-strong);
+}
+
+.timingValue {
+  font-size: 0.88rem;
+  font-weight: 650;
+  line-height: 1.4;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- Info tooltip ---------- */
@@ -229,70 +323,106 @@
 
 /* ---------- Edit-mode controls ---------- */
 
-.fieldControl {
-  grid-column: 2;
+.fieldControl,
+.selectControl {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
   min-height: 2.75rem;
-  padding: 0.6rem 0.8rem;
-  border-radius: 10px;
+  padding: 0.5rem 0.55rem;
+  margin: 0;
+  border-radius: 9px;
   border: 1px solid var(--field-border);
-  background-color: var(--field-bg);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, white 4%, transparent);
+  background: var(--field-bg);
   color: var(--text);
   font-size: 0.9rem;
-  outline: none;
-  transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    background-color 160ms ease;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
 }
 
-select.fieldControl {
-  appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  padding-right: 2.6rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='10' viewBox='0 0 14 10' fill='none'%3E%3Cpath d='M2 2.25L7 7.25L12 2.25' stroke='%23A8B7CF' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 0.85rem center;
-  background-size: 0.85rem auto;
+.selectControl {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.38rem;
+}
+
+.selectDisplay {
+  display: grid;
+  gap: 0.18rem;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.selectValue {
+  font-weight: 550;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.selectChevron {
+  width: 0.85rem;
+  height: 0.85rem;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+/* The native control fills the visual field. Keyboard, touch and OS picker
+   behavior are retained while the wrapped selected label remains readable. */
+.nativeSelect {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
   cursor: pointer;
-  line-height: 1.25;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-select.fieldControl option {
+.nativeSelect option {
   background: var(--surface-strong);
   color: var(--text);
 }
 
-.fieldControl:hover {
+.fieldControl:hover,
+.selectControl:hover {
   border-color: color-mix(in srgb, var(--accent) 24%, var(--field-border));
   background-color: color-mix(in srgb, var(--field-bg) 92%, var(--surface-strong) 8%);
 }
 
-.fieldControl:focus {
-  border-color: color-mix(in srgb, var(--accent) 44%, var(--field-border));
-  background-color: color-mix(in srgb, var(--field-bg) 88%, var(--surface-strong) 12%);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent),
-    inset 0 1px 0 color-mix(in srgb, white 5%, transparent);
+.fieldControl:focus,
+.selectControl:focus-within {
+  border-color: var(--field-focus);
+  background-color: var(--surface-strong);
+  outline: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  outline-offset: 2px;
 }
 
-.fieldControl:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 18%, transparent);
-  outline-offset: 2px;
+@media (forced-colors: active) {
+  .selectControl {
+    display: block;
+    padding: 0;
+  }
+
+  .selectDisplay,
+  .selectChevron {
+    display: none;
+  }
+
+  .nativeSelect {
+    position: static;
+    min-height: 2.75rem;
+    opacity: 1;
+  }
 }
 
 /* ---------- Attachments ---------- */
 
 .attachmentSection {
   display: grid;
-  gap: 0.72rem;
-  padding-top: 1rem;
+  gap: 0.78rem;
+  padding-top: 0.95rem;
   border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
 }
 
@@ -301,13 +431,14 @@ select.fieldControl option {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.8rem;
+  gap: 0.85rem 1rem;
+  flex-wrap: wrap;
 }
 
 .attachmentTitleRow {
   display: flex;
   align-items: center;
-  gap: 0.32rem;
+  gap: 0.48rem;
 }
 
 .attachmentHeader h3 {
@@ -318,22 +449,18 @@ select.fieldControl option {
 
 .attachmentCount {
   flex-shrink: 0;
-  padding: 0.24rem 0.6rem;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surface-muted);
   color: var(--muted);
   font-size: 0.82rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
+  font-weight: 550;
 }
 
 .addButton {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.5rem;
   flex-shrink: 0;
-  padding: 0.44rem 0.78rem;
+  min-height: 2.35rem;
+  padding: 0.5rem 0.85rem;
   border-radius: 10px;
   border: 1px solid var(--field-border);
   background: var(--field-bg);
@@ -386,14 +513,14 @@ select.fieldControl option {
 
 .attachmentList {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.65rem;
 }
 
 .attachmentRow {
   display: flex;
   align-items: center;
-  gap: 0.72rem;
-  padding: 0.65rem 0.68rem;
+  gap: 0.8rem;
+  padding: 0.78rem;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--surface);
@@ -454,15 +581,15 @@ select.fieldControl option {
 .attachmentActions {
   display: flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.48rem;
   flex-shrink: 0;
 }
 
 .rowAction {
   display: grid;
   place-items: center;
-  width: 2.15rem;
-  height: 2.15rem;
+  width: 2.25rem;
+  height: 2.25rem;
   padding: 0;
   border-radius: 999px;
   border: 1px solid var(--field-border);
@@ -498,6 +625,10 @@ select.fieldControl option {
 
 .rowAction:active:not(:disabled) {
   transform: translateY(0);
+}
+
+.rowActionDanger {
+  color: var(--error-toast-icon-color);
 }
 
 .rowActionDanger:hover:not(:disabled),
@@ -543,39 +674,49 @@ select.fieldControl option {
   }
 }
 
-@media (max-width: 560px) {
-  .header,
-  .attachmentHeader {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .headerActions {
-    justify-content: flex-start;
-  }
-
-  .attachmentCount,
-  .addButton {
-    align-self: flex-start;
-  }
-
-  .configRow {
-    grid-template-columns: 1fr;
-    gap: 0.28rem;
-  }
-
-  .configLabelRow,
-  .configValue,
-  .configMeta,
-  .warningText,
-  .fieldControl {
-    grid-column: 1;
+/* The setup panel is a narrow column even on desktop, so use its available
+   width instead of the viewport to choose the two-column layout. */
+@container (max-width: 360px) {
+  .configList {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
-:global(:root[data-theme="dark"]) .configList {
-  border-color: rgba(151, 169, 198, 0.14);
-  background: rgba(8, 16, 27, 0.38);
+@container (max-width: 330px) {
+  .attachmentRow {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .attachmentActions {
+    grid-column: 2;
+    justify-content: flex-end;
+  }
+}
+
+@container (max-width: 280px) {
+  .header {
+    flex-wrap: wrap;
+  }
+
+  .headerActions {
+    margin-left: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fieldControl,
+  .selectControl,
+  .infoBubble,
+  .addButton,
+  .attachmentRow,
+  .rowAction {
+    transition: none;
+  }
+
+  .spin {
+    animation: none;
+  }
 }
 
 :global(:root[data-theme="dark"]) .attachmentRow {
@@ -584,7 +725,6 @@ select.fieldControl option {
 }
 
 @media (prefers-color-scheme: dark) {
-  :global(:root:not([data-theme])) .configList,
   :global(:root:not([data-theme])) .attachmentRow {
     border-color: rgba(151, 169, 198, 0.15);
     background: rgba(8, 16, 27, 0.4);

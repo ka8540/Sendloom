@@ -518,73 +518,159 @@
   }
 }
 
-/* Three dense run metrics, aligned like the compact summary surfaces on the
-   Sequences dashboard. */
+/* One compact, four-part surface with separators instead of nested cards. */
+.metricsContainer {
+  container-type: inline-size;
+}
+
 .metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.9rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 7px 18px rgba(28, 42, 70, 0.055);
 }
 
 .metricCard {
+  --metric-tone: var(--muted);
+  --metric-value: var(--text);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 0.9rem;
+  gap: 0.65rem;
   align-items: center;
   min-width: 0;
-  min-height: 5.2rem;
-  padding: 1rem 1.1rem;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  box-shadow: 0 7px 18px rgba(28, 42, 70, 0.055);
+  min-height: 5.9rem;
+  padding: 0.85rem 1rem;
+  position: relative;
+}
+
+.metricCard + .metricCard::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.85rem;
+  inset-inline-start: 0;
+  border-inline-start: 1px solid var(--line);
+}
+
+.metricCard[data-tone="audience"] {
+  --metric-tone: var(--link);
+}
+
+.metricCard[data-tone="sent"] {
+  --metric-tone: var(--accent-strong);
+  --metric-value: var(--accent-strong);
+}
+
+.metricCard[data-tone="skipped"] {
+  --metric-tone: var(--warning);
+  --metric-value: var(--warning);
+}
+
+.metricCard[data-tone="attention"] {
+  --metric-tone: var(--error-toast-icon-color);
+  --metric-value: var(--error-toast-icon-color);
 }
 
 .metricIcon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.45rem;
-  height: 2.45rem;
+  width: 2.65rem;
+  height: 2.65rem;
   border-radius: 11px;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: color-mix(in srgb, var(--metric-tone) 13%, transparent);
+  color: var(--metric-tone);
 }
 
 .metricIcon svg {
-  width: 1.08rem;
-  height: 1.08rem;
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 .metricCopy {
   display: grid;
-  gap: 0.2rem;
+  gap: 0.18rem;
   min-width: 0;
 }
 
 .metricLabel {
   color: var(--text);
-  font-size: 0.98rem;
+  font-size: 0.91rem;
   font-weight: 720;
+  line-height: 1.3;
   letter-spacing: -0.01em;
 }
 
+.metricLabelInfo {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-inline-start: 0.12rem;
+}
+
+.metricLabelInfo button {
+  width: 1.3rem;
+  height: 1.3rem;
+}
+
+.metricLabelInfo svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
 .metricValue {
-  color: var(--text);
-  font-size: 1.9rem;
+  color: var(--metric-value);
+  font-size: clamp(1.65rem, 2.8cqi, 2.35rem);
   font-variant-numeric: tabular-nums;
   line-height: 1;
   letter-spacing: -0.045em;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.metricMeta,
+.metricRatio {
+  min-width: 0;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .metricMeta {
-  min-width: 0;
   color: var(--muted);
-  font-size: 0.86rem;
-  line-height: 1.4;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.metricRatio {
+  color: var(--metric-tone);
+  font-weight: 700;
+}
+
+@container (max-width: 1110px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .metricCard:nth-child(3)::before {
+    display: none;
+  }
+
+  .metricCard:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}
+
+@container (max-width: 620px) {
+  .metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .metricCard + .metricCard {
+    border-top: 1px solid var(--line);
+  }
+
+  .metricCard + .metricCard::before {
+    display: none;
+  }
 }
 
 .validationBand {
@@ -738,18 +824,13 @@
   background: rgba(8, 16, 27, 0.46);
 }
 
-:global(:root[data-theme="dark"]) .metricCard,
+:global(:root[data-theme="dark"]) .metrics,
 :global(:root[data-theme="dark"]) .panel {
   border-color: rgba(151, 169, 198, 0.15);
   background: rgba(16, 25, 38, 0.96);
   box-shadow:
     0 14px 32px rgba(0, 0, 0, 0.24),
     inset 0 1px 0 rgba(232, 240, 255, 0.025);
-}
-
-:global(:root[data-theme="dark"]) .metricIcon {
-  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
-  background: rgba(47, 196, 138, 0.11);
 }
 
 :global(:root[data-theme="dark"]) .actionBar :global(.sequence-detail-action) {
@@ -800,7 +881,7 @@
     background: rgba(8, 16, 27, 0.45);
   }
 
-  :global(:root:not([data-theme])) .metricCard,
+  :global(:root:not([data-theme])) .metrics,
   :global(:root:not([data-theme])) .panel {
     border-color: rgba(151, 169, 198, 0.15);
     background: rgba(16, 25, 38, 0.96);
@@ -838,7 +919,6 @@
 }
 
 @media (max-width: 760px) {
-  .metrics,
   .stateGrid {
     grid-template-columns: 1fr;
   }

@@ -213,7 +213,7 @@ Four summary cards (Active, Replies, Sent in the last 24h, Scheduled runs), a **
 
 The list has a control bar — result count, debounced search, a Status dropdown, and an Email accounts dropdown — over a table of **5 rows per page**. Search, status, sender, and page are all reflected in the URL (`q`, `status`, `sender`, `page`) via `history.replaceState`, so the state survives reload and deep links but does not spam browser history.
 
-`/campaigns/new` is the creation wizard. `/campaigns/[id]` is the detail page: setup summary, validation state, schedule, attachments, delivery metrics, paginated recipient activity, and the action bar (launch, revalidate, **Check bounces**, pause/resume, edit schedule, retry failed, delete). `/sequences`, `/sequences/new`, and `/sequences/[id]` are aliases.
+`/campaigns/new` is the creation wizard. `/campaigns/[id]` is the detail page: compact two-column setup summary with inline editing, validation state, schedule, attachments, a unified four-metric delivery strip (audience, successful sends, skipped/invalid, needs attention), paginated recipient activity, and the action bar (launch, revalidate, **Check bounces**, pause/resume, edit schedule, retry failed, delete). `/sequences`, `/sequences/new`, and `/sequences/[id]` are aliases.
 
 ### Analysis — `/analysis`
 

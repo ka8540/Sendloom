@@ -1301,6 +1301,7 @@ The sequence detail surface includes setup state, schedule labels, validation bl
 - Locking setup while active runs are sending.
 - Recipient activity pagination.
 - Better action hierarchy and dropdown controls.
+- A responsive four-column delivery strip with audience size, successful sends (provider acceptance, not inbox confirmation), skipped/invalid recipients, and needs attention. Percentages use the displayed run’s audience; pending recipients are not included in processed counts. All outcomes use the existing shared recipient classification.
 
 ### Light/Dark Theme
 
@@ -3314,7 +3315,7 @@ Layout:
 - **Command centre** — a reconnect notice when the sender's access was revoked; a state grid of Send timing, Validation (with the last validated time), and Current run (with the last update); and a status note that distinguishes waiting-for-slot, a live auto-refreshing run, and an idle sequence.
 - **Action bar** — Launch (only when there is no active run, no pause, no daily-limit block, and the sender is connected), Refresh validation, **Check bounces**, Pause/Resume, Edit schedule, Retry failed (when eligible), and Delete as a separated destructive action.
 - **Delivery metrics** — audience size (with skipped count), sends, opens, replies, and failures for the displayed run. When the newest run has not processed anyone yet and a previous completed run exists, the previous run's numbers are shown and labelled "Last run".
-- **Setup panel** — import, mapping, template, sender, schedule, and attachments, with editing blocked while a run is actively sending.
+- **Setup panel** — a compact, responsive grid with full-width sequence name and contact list, side-by-side template and sender tiles (stacked in narrow panels), a highlighted read-only send-timing row, and a separate attachment area with spaced actions. Edit mode keeps the same layout, provides native dropdowns with readable selected names and metadata, and retains Save/Cancel, attachment add/preview/replace/remove, and the active-run editing lock.
 - **Recipient activity** — paginated per-recipient state including retrying, waiting for the send window, skipped, and failed.
 
 A live run auto-refreshes every 8 seconds. Back navigation honours the `returnTo` parameter written by the dashboard, so returning lands on the same filtered, paged view. The sequence-detail guided tour targets stable `data-tour-sequence-detail` attributes on the overview, run health, actions, delivery stats, setup, and recipient activity regions.

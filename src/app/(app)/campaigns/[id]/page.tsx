@@ -36,6 +36,7 @@ import { formatSequenceStatus } from "@/lib/sequence-status";
 import { RecipientActivity } from "@/components/recipient-activity";
 import { processPendingCampaignWork, readDailyLimitPauseInfo, validateCampaign } from "@/services/campaigns";
 import { syncRepliesForSenderProfile } from "@/services/replies";
+import { SequenceDetailMetrics } from "./sequence-detail-metrics";
 import styles from "./page.module.css";
 
 export const maxDuration = 60;
@@ -365,14 +366,8 @@ export default async function CampaignDetailPage({
     : [];
   const dispositionCounts = summarizeRecipientOverviewDispositions(dispositionJobs);
   const issueCount = dispositionCounts.needsAttention;
-  const skippedCount = dispositionCounts.skipped;
   const recipientStatusCountMap = new Map(recipientStatusCounts.map((entry) => [entry.status, entry._count]));
   const replyCount = replyCountAggregate._sum.replyCount ?? 0;
-  // Delivered comes from the same per-recipient classification as the other
-  // cards, so an address that later hard-bounced (a Skipped outcome, even if a
-  // false "open" left the row in an engagement status) never counts as
-  // delivered — the three cards always add up truthfully.
-  const deliveredCount = dispositionCounts.sent;
   const launchButtonLabel = dailyLimitActive
     ? "Waiting for Gmail safety window"
     : isWaitingForSlot
@@ -721,40 +716,13 @@ export default async function CampaignDetailPage({
         </aside>
       </section>
 
-      <section className={styles.metrics} data-tour-sequence-detail="delivery-stats">
-        <article className={styles.metricCard}>
-          <div className={styles.metricIcon}>
-            <Users aria-hidden="true" />
-          </div>
-          <div className={styles.metricCopy}>
-            <span className={styles.metricLabel}>Audience size</span>
-            <span className={styles.metricMeta}>
-              {isFromPreviousRun ? "Last run" : "This run"}
-              {skippedCount > 0 ? ` · ${skippedCount} skipped` : " · Ready to contact"}
-            </span>
-          </div>
-          <strong className={styles.metricValue}>{displayRun?.totalRecipients ?? campaign.import.rowCount ?? 0}</strong>
-        </article>
-        <article className={styles.metricCard}>
-          <div className={styles.metricIcon}>
-            <SendHorizontal aria-hidden="true" />
-          </div>
-          <div className={styles.metricCopy}>
-            <span className={styles.metricLabel}>Delivered</span>
-            <span className={styles.metricMeta}>{isFromPreviousRun ? "Last run" : "Sent + opened + clicked"}</span>
-          </div>
-          <strong className={styles.metricValue}>{deliveredCount}</strong>
-        </article>
-        <article className={styles.metricCard}>
-          <div className={styles.metricIcon}>
-            <ShieldAlert aria-hidden="true" />
-          </div>
-          <div className={styles.metricCopy}>
-            <span className={styles.metricLabel}>Skipped / invalid</span>
-            <span className={styles.metricMeta}>Invalid or excluded recipients</span>
-          </div>
-          <strong className={styles.metricValue}>{skippedCount}</strong>
-        </article>
+      <section className={styles.metricsContainer} aria-label="Sequence delivery stats" data-tour-sequence-detail="delivery-stats">
+        <SequenceDetailMetrics
+          audienceSize={displayRun?.totalRecipients ?? campaign.import.rowCount ?? 0}
+          counts={dispositionCounts}
+          hasRun={Boolean(displayRun)}
+          isFromPreviousRun={isFromPreviousRun}
+        />
       </section>
       {validationChecks.length ? (
         <section className={styles.validationBand}>

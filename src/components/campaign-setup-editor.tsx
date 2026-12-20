@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  ChevronDown,
+  Clock3,
   Download,
   Eye,
   File as FileIcon,
@@ -11,10 +13,14 @@ import {
   Info,
   Loader2,
   Lock,
+  Mail,
   PencilLine,
   Save,
+  Send,
+  Table2,
   Trash2,
   Upload,
+  UserRound,
   X
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -123,6 +129,54 @@ function InfoTip({ label }: { label: string }) {
         {label}
       </span>
     </span>
+  );
+}
+
+/**
+ * Keep the real native select for keyboard, touch and disabled-option behavior.
+ * Its visible value may wrap and separate metadata instead of truncating a
+ * concatenated option label. The native menu still lists every full option.
+ */
+export function SetupSelect({ label, options, value, onChange, descriptionBelow = false }: {
+  label: string;
+  options: SetupOption[];
+  value: string;
+  onChange: (value: string) => void;
+  descriptionBelow?: boolean;
+}) {
+  const selected = options.find((option) => option.id === value);
+  const selectedLabel = selected?.label ?? "Not available";
+  const selectedDescription = selected?.description;
+  return (
+    <>
+      <span className={styles.selectControl}>
+        <span className={styles.selectDisplay} aria-hidden="true">
+          <span className={styles.selectValue}>{selectedLabel}</span>
+          {!descriptionBelow && selectedDescription ? (
+            <span className={styles.configMeta}>{selectedDescription}</span>
+          ) : null}
+        </span>
+        <ChevronDown className={styles.selectChevron} aria-hidden="true" />
+        <select
+          className={styles.nativeSelect}
+          aria-label={label}
+          title={selectedDescription ? `${selectedLabel} — ${selectedDescription}` : selectedLabel}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          {!selected ? <option value={value} disabled>Not available</option> : null}
+          {options.map((option) => (
+            <option key={option.id} value={option.id} disabled={option.disabled}>
+              {option.label}
+              {option.description ? ` — ${option.description}` : ""}
+            </option>
+          ))}
+        </select>
+      </span>
+      {descriptionBelow && selectedDescription ? (
+        <span className={styles.configMeta}>{selectedDescription}</span>
+      ) : null}
+    </>
   );
 }
 
@@ -407,106 +461,95 @@ export function CampaignSetupEditor(props: {
       {success ? <div className={styles.noticeSuccess}>{success}</div> : null}
 
       <div className={styles.configList}>
-        <label className={styles.configRow}>
-          <span className={styles.configLabelRow}>
+        <label className={`${styles.configRow} ${styles.configWide}`}>
+          <span className={`${styles.configIcon} ${styles.configIconSequence}`}><Send aria-hidden="true" /></span>
+          <span className={styles.configContent}>
             <span className={styles.configLabel}>Sequence name</span>
+            {editing ? (
+              <input
+                className={styles.fieldControl}
+                aria-label="Sequence name"
+                value={draftSetup.name}
+                onChange={(event) => updateDraft("name", event.target.value)}
+                placeholder="Name this sequence"
+              />
+            ) : (
+              <span className={`${styles.configValue} ${styles.sequenceName}`}>{savedSetup.name}</span>
+            )}
           </span>
-          {editing ? (
-            <input
-              className={styles.fieldControl}
-              value={draftSetup.name}
-              onChange={(event) => updateDraft("name", event.target.value)}
-              placeholder="Name this sequence"
-            />
-          ) : (
-            <span className={styles.configValue}>{savedSetup.name}</span>
-          )}
         </label>
 
-        <label className={styles.configRow}>
-          <span className={styles.configLabelRow}>
+        <label className={`${styles.configRow} ${styles.configWide}`}>
+          <span className={`${styles.configIcon} ${styles.configIconList}`}><Table2 aria-hidden="true" /></span>
+          <span className={styles.configContent}>
             <span className={styles.configLabel}>Contact list</span>
+            {editing ? (
+              <SetupSelect
+                label="Contact list"
+                options={props.importOptions}
+                value={draftSetup.importId}
+                onChange={(value) => updateDraft("importId", value)}
+                descriptionBelow
+              />
+            ) : (
+              <>
+                <span className={styles.configValue}>{getOptionLabel(props.importOptions, savedSetup.importId)}</span>
+                {currentImportDescription ? <span className={styles.configMeta}>{currentImportDescription}</span> : null}
+              </>
+            )}
           </span>
-          {editing ? (
-            <select
-              className={styles.fieldControl}
-              value={draftSetup.importId}
-              onChange={(event) => updateDraft("importId", event.target.value)}
-            >
-              {props.importOptions.map((option) => (
-                <option key={option.id} value={option.id} disabled={option.disabled}>
-                  {option.label}
-                  {option.description ? ` — ${option.description}` : ""}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <>
-              <span className={styles.configValue}>{getOptionLabel(props.importOptions, savedSetup.importId)}</span>
-              {currentImportDescription ? <span className={styles.configMeta}>{currentImportDescription}</span> : null}
-            </>
-          )}
         </label>
 
         <label className={styles.configRow}>
           <span className={styles.configLabelRow}>
+            <Mail className={styles.templateIcon} aria-hidden="true" />
             <span className={styles.configLabel}>Email template</span>
           </span>
           {editing ? (
-            <select
-              className={styles.fieldControl}
+            <SetupSelect
+              label="Email template"
+              options={props.templateOptions}
               value={draftSetup.templateId}
-              onChange={(event) => updateDraft("templateId", event.target.value)}
-            >
-              {props.templateOptions.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.label}
-                  {option.description ? ` — ${option.description}` : ""}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => updateDraft("templateId", value)}
+            />
           ) : (
-            <>
+            <span className={styles.configContent}>
               <span className={styles.configValue}>{getOptionLabel(props.templateOptions, savedSetup.templateId)}</span>
               {currentTemplateDescription ? <span className={styles.configMeta}>{currentTemplateDescription}</span> : null}
-            </>
+            </span>
           )}
         </label>
 
         <label className={styles.configRow}>
           <span className={styles.configLabelRow}>
+            <UserRound className={styles.senderIcon} aria-hidden="true" />
             <span className={styles.configLabel}>Sender</span>
           </span>
           {editing ? (
-            <select
-              className={styles.fieldControl}
+            <SetupSelect
+              label="Sender"
+              options={props.senderOptions}
               value={draftSetup.senderProfileId}
-              onChange={(event) => updateDraft("senderProfileId", event.target.value)}
-            >
-              {props.senderOptions.map((option) => (
-                <option key={option.id} value={option.id} disabled={option.disabled}>
-                  {option.label}
-                  {option.description ? ` — ${option.description}` : ""}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => updateDraft("senderProfileId", value)}
+            />
           ) : (
-            <>
+            <span className={styles.configContent}>
               <span className={styles.configValue}>{getOptionLabel(props.senderOptions, savedSetup.senderProfileId)}</span>
               {currentSenderDescription ? <span className={styles.configMeta}>{currentSenderDescription}</span> : null}
               {props.currentSenderNeedsReconnect ? (
                 <span className={styles.warningText}>Reconnect required before the next send.</span>
               ) : null}
-            </>
+            </span>
           )}
         </label>
 
-        <div className={styles.configRow}>
-          <span className={styles.configLabelRow}>
-            <span className={styles.configLabel}>Send timing</span>
+        <div className={styles.timingRow}>
+          <span className={styles.timingLabel}>
+            <Clock3 aria-hidden="true" />
+            <span>Send timing</span>
             <InfoTip label="Editing setup does not change delivery timing unless you update this field." />
           </span>
-          <span className={styles.configValue}>{props.scheduleLabel}</span>
+          <span className={styles.timingValue}>{props.scheduleLabel}</span>
         </div>
       </div>
 
