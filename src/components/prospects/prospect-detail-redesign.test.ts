@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 
-import { describe, expect, it } from "vitest";
+import { createElement, type ComponentProps } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { EmailFormatPanel } from "@/components/prospects/prospect-detail-view";
+import type { CompanyDetail } from "@/components/prospects/prospect-graphql";
 
 import {
   buildQualitySegments,
@@ -307,12 +311,43 @@ describe("redesigned detail layout contracts", () => {
 });
 
 describe("compact email-format evidence UI", () => {
-  it("keeps source chips and agreement status but never renders stored evidence prose", () => {
+  it("keeps source cards and agreement status but never renders stored evidence prose", () => {
     expect(DETAIL_SOURCE).toContain("<EvidenceItem");
     expect(DETAIL_SOURCE).toContain("emailFormatEvidenceSummary({");
     expect(DETAIL_SOURCE).toContain("styles.evidenceAgreement");
     expect(DETAIL_SOURCE).not.toContain("{company.emailFormatReason}");
     expect(DETAIL_SOURCE).not.toContain('title="Why this format was selected"');
+  });
+
+  it("groups domain and pattern confidence together and places source evidence alongside the format", () => {
+    const panel = DETAIL_SOURCE.slice(DETAIL_SOURCE.indexOf("function EmailFormatPanel("), DETAIL_SOURCE.indexOf("function EvidenceItem("));
+    expect(panel).toMatch(/Email domain[\s\S]*<ConfidenceIndicator level=\{emailConfidence\} \/>[\s\S]*Email pattern[\s\S]*<ConfidenceIndicator level=\{company.patternConfidence\} \/>/);
+    expect(panel).toContain("styles.formatMetadata");
+    expect(panel).toContain("styles.formatOverview");
+    expect(panel).toContain("styles.evidenceSupport");
+    expect(panel).toContain("styles.evidenceConflict");
+    expect(panel).toContain("{evidenceSummary}");
+    expect(panel).toContain('hasEmailFormat && (');
+    expect(panel).toContain('Inferred · not verified');
+  });
+
+  it("preserves source-link semantics and all three correction actions", () => {
+    const evidence = DETAIL_SOURCE.slice(DETAIL_SOURCE.indexOf("function EvidenceItem("), DETAIL_SOURCE.indexOf("function SearchCompanyCard("));
+    expect(evidence).toContain('<a className={styles.evidenceItem} href={sourceUrl} target={EXTERNAL_LINK_TARGET} rel={EXTERNAL_LINK_REL}>');
+    expect(evidence).toContain('<span className={styles.evidenceItem}>{content}</span>');
+    expect(evidence).toContain("Public email format source");
+    expect(DETAIL_SOURCE).toContain('onClick={() => onDiscoverEmailFormat(company, hasEmailFormat)}');
+    expect(DETAIL_SOURCE).toContain('onClick={() => onSelectMode("source-url")}');
+    expect(DETAIL_SOURCE).toContain('onClick={() => onSelectMode("manual-fix")}');
+  });
+
+  it("uses a two-pane layout with responsive stacking, wrap-safe evidence and theme tokens", () => {
+    expect(CSS).toMatch(/\.formatOverview\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1.6fr\) minmax\(0, 1fr\)/s);
+    expect(CSS).toMatch(/@container \(max-width: 52rem\)\s*\{\s*\.formatOverview,\s*\.formatActions\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/s);
+    expect(CSS).toMatch(/\.evidenceContent\s*\{[^}]*overflow-wrap:\s*anywhere/s);
+    expect(CSS).toMatch(/\.formatDetails,\s*\.evidencePanel\s*\{[^}]*background:\s*var\(--surface-soft\)/s);
+    expect(CSS).toMatch(/\.formatButtonRow \.formatPrimaryButton\s*\{[^}]*background:\s*var\(--accent\)/s);
+    expect(CSS).toMatch(/\.emailFormatCard a:focus-visible,\s*\.emailFormatCard button:focus-visible/s);
   });
 
   it("uses concise refresh results and lets the card shrink naturally", () => {
@@ -582,5 +617,99 @@ describe("selection import actions UX", () => {
     expect(dock).toContain("styles.bulkActionButton");
     expect(dock).not.toContain("styles.secondaryButton");
     expect(dock).not.toContain("styles.ghostButton");
+  });
+});
+
+it("renders an explicit name-unavailable label instead of an empty People cell", () => {
+  expect(DETAIL_SOURCE).toContain('const displayName = person.fullName.trim() || "Name unavailable"');
+  expect(DETAIL_SOURCE).toContain('className={styles.personName} title={displayName}');
+  expect(DETAIL_SOURCE).toContain('label={`Select ${displayName}`}');
+  expect(DETAIL_SOURCE).toContain('aria-label={`Open ${displayName} on LinkedIn`}');
+});
+
+describe("email format panel rendered states", () => {
+  const company: CompanyDetail = {
+    id: "company-1",
+    name: "Example",
+    normalizedName: "example",
+    officialDomain: "example.com",
+    officialWebsiteDomain: "example.com",
+    officialWebsite: "https://example.com",
+    linkedinUrl: null,
+    domainConfidence: "HIGH",
+    emailDomain: "mail.example.com",
+    emailDomainConfidence: "MEDIUM",
+    emailDomainEvidence: [{
+      emailDomain: "mail.example.com", sourceUrl: "https://example.com/formats",
+      sourceName: "Public format page", sourceType: "public_format_page",
+      observedPattern: "first_last", percentage: 60, confidence: "MEDIUM", observedAt: null
+    }],
+    emailPattern: "first_last",
+    patternConfidence: "HIGH",
+    emailFormatReason: null,
+    emailFormatDiscoveredAt: "2026-12-08T12:00:00Z",
+    emailFormatDiscoveryStatus: "FOUND",
+    emailFormatDiscoveryReason: null,
+    emailFormatDiscoveryAt: null,
+    peopleCount: 10,
+    emailStatusCounts: [{ status: "INFERRED_MEDIUM", count: 6 }, { status: "INVALID", count: 4 }],
+    patternEvidence: [{
+      pattern: "first_last", emailDomain: "mail.example.com", sourceUrl: null,
+      sourceName: "Second public source", sourceType: "public_format_page",
+      percentage: 60, confidence: "HIGH", observedAt: null
+    }],
+    positions: [],
+    searches: []
+  };
+
+  const props: ComponentProps<typeof EmailFormatPanel> = {
+    company, loading: false, refreshingFormat: false, actionMode: "none",
+    formatSourceUrl: "", manualEmailDomain: "", manualEmailPattern: "first_last", manualConfidence: "MEDIUM",
+    onFormatSourceUrlChange: vi.fn(), onSelectMode: vi.fn(), onCloseEditor: vi.fn(),
+    onManualEmailDomainChange: vi.fn(), onManualEmailPatternChange: vi.fn(), onManualConfidenceChange: vi.fn(),
+    onRefreshEmailFormat: vi.fn(), onDiscoverEmailFormat: vi.fn(), onManualEmailFormat: vi.fn()
+  };
+
+  const render = (overrides: Partial<typeof props> = {}) =>
+    renderToStaticMarkup(createElement(EmailFormatPanel, { ...props, ...overrides }));
+
+  it("renders independent real confidence levels, website difference and source cards", () => {
+    const html = render();
+    expect(html).toContain("mail.example.com");
+    expect(html).toContain("first_last");
+    expect(html).toContain("Different from website");
+    expect(html).toContain('data-confidence="MEDIUM"');
+    expect(html).toContain('data-confidence="HIGH"');
+    expect(html).toContain('href="https://example.com/formats"');
+    expect(html).toContain("Second public source");
+    expect(html).toContain("2 sources agree");
+    expect(html).toContain("Inferred · not verified");
+    expect(html).toContain("Refresh with AI");
+  });
+
+  it("keeps unknown formats and limited evidence honest", () => {
+    const html = render({ company: {
+      ...company, emailDomain: null, emailPattern: null, patternConfidence: "UNAVAILABLE",
+      emailDomainConfidence: "UNAVAILABLE", emailDomainEvidence: [], patternEvidence: [],
+      emailFormatDiscoveredAt: null, emailFormatDiscoveryStatus: "NO_EVIDENCE",
+      emailStatusCounts: []
+    } });
+    expect(html).toContain("Limited evidence · review before sending");
+    expect(html).toContain("No public email-format evidence was found.");
+    expect(html).toContain("Find with AI");
+    expect(html).not.toContain("Inferred · not verified");
+    expect(html).not.toContain("Last checked");
+  });
+
+  it("renders only the active editor and keeps correction actions disabled during refresh", () => {
+    const source = render({ actionMode: "source-url" });
+    expect(source).toContain("Parse a public source");
+    expect(source).not.toContain("Set the format manually");
+    const manual = render({ actionMode: "manual-fix" });
+    expect(manual).toContain("Set the format manually");
+    expect(manual).not.toContain("Parse a public source");
+    const running = render({ actionMode: "ai-refresh", refreshingFormat: true });
+    expect(running).toContain("Refreshing… checking public email-format sources.");
+    expect(running.match(/disabled=""/g)).toHaveLength(3);
   });
 });

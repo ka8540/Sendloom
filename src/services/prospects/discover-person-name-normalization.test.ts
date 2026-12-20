@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import { normalizeDiscoverPersonNames } from "./discover-person-name-normalization";
 import { isPlainDiscoverName, validateNameResult, readNameStamp } from "./discover-name-contract";
 import { normalizeProfile } from "./apify-profile-search";
+import { parseLinkedInSearchResult } from "./linkedin-search-result-parser";
+import { AiCallBudget } from "./prospect-ai";
 import { generateEmail } from "./email-generation-service";
 import { planDiscoverNameRepairs } from "./discover-person-name-repair";
 import { parseNameRepairArgs, repairDiscoverPersonNames } from "./discover-person-name-backfill";
@@ -140,4 +142,107 @@ it("does not destroy uppercase short surnames, mononyms, or allow a stale stamp"
   expect(rows[0].lastName).toBe("MA"); expect(rows[1].fullName).toBe("Prince");
   expect(generateEmail({ ...rows[1], domain: "example.org", pattern: "first" })).toBeNull();
   expect(readNameStamp({ ...rows[0], lastName: "Other" })).toBeNull();
+});
+
+describe("missing Discover display names", () => {
+  const disabled = { ...client(), enabled: false };
+  const blank = { firstName: "", lastName: "", fullName: "", currentTitle: "Recruitment", currentCompanyName: "Example Company" };
+
+  it.each([
+    ["ANISH MEHTA", "ANISH MEHTA"],
+    ["Anish Mehta (he/him)", "Anish Mehta"],
+    ["Anish Mehta, MBA", "Anish Mehta"],
+    ["Anish Mehta ✅", "Anish Mehta"],
+    ["Anish Mehta | Associate Director - Recruitment", "Anish Mehta"],
+    ["Jan van der Meer", "Jan van der Meer"],
+    ["王 小明", "王 小明"],
+    ["Jared C.", "Jared C."]
+  ])("retains a source-backed display for %s without authorizing email inference", async (sourceName, expected) => {
+    const [row] = await normalizeDiscoverPersonNames([{ ...blank, sourceName }], { client: disabled });
+    expect(row.fullName).toBe(expected);
+    expect(row.sourceName).toBe(sourceName);
+    expect(row.firstName).toBe("");
+    expect(row.lastName).toBe("");
+    expect(readNameStamp(row)?.canGenerateEmail).toBe(false);
+    expect(generateEmail({ ...row, domain: "example.org", pattern: "first.last" })).toBeNull();
+    expect(disabled.complete).not.toHaveBeenCalled();
+  });
+
+  it.each(["Recruitment", "Marketing Team", "LinkedIn Member", "Example Company", "Unknown", "https://linkedin.com/in/anish-mehta", ""])(
+    "does not invent a personal identity from %s", async sourceName => {
+      const [row] = await normalizeDiscoverPersonNames([{ ...blank, sourceName }], { client: disabled });
+      expect(row.fullName).toBe("");
+      expect(readNameStamp(row)?.canGenerateEmail).toBe(false);
+    }
+  );
+
+
+  it("recovers a LinkedIn search result without changing its role or URL when AI is exhausted", async () => {
+    const url = "https://www.linkedin.com/in/fixture-recruiter";
+    const profile = parseLinkedInSearchResult({
+      title: "ANISH MEHTA - Associate Director - Recruitment at Example Company | LinkedIn",
+      url, rawUrl: url, displayedUrl: null,
+      snippet: "United States · Recruitment", evidence: []
+    }, { expectedCompanyName: "Example Company" })!;
+    expect(profile.sourceName).toBe("ANISH MEHTA");
+    const ai = client();
+    const budget = new AiCallBudget({ company_resolution: 0, role_classification: 0, email_pattern: 0, person_identity: 0 });
+    const [normalized] = await normalizeDiscoverPersonNames([profile], { client: ai, budget });
+    expect(normalized).toMatchObject({ fullName: "ANISH MEHTA", sourceName: profile.sourceName,
+      sourceProfileId: profile.sourceProfileId, linkedinUrl: profile.linkedinUrl,
+      currentTitle: profile.currentTitle, currentCompanyName: profile.currentCompanyName });
+    expect(readNameStamp(normalized)?.canGenerateEmail).toBe(false);
+    expect(ai.complete).not.toHaveBeenCalled();
+  });
+
+  it.each(["timeout", "malformed", "invented"] as const)("keeps a source-backed name after %s", async failure => {
+    const raw = { ...blank, sourceName: "ANISH MEHTA" };
+    const ai = { ...client(), complete: vi.fn(async () => {
+      if (failure === "timeout") throw new Error("timeout");
+      if (failure === "malformed") return { wrong: "schema" };
+      return { items: [{ id: "0", displayName: "Anish Invented", givenName: "Anish", familyName: "Invented",
+        middleNames: [], generationalSuffix: null, removedTokens: [], confidence: "HIGH", canGenerateEmail: true }] };
+    }) };
+    const [row] = await normalizeDiscoverPersonNames([raw], { client: ai });
+    expect(row.fullName).toBe("ANISH MEHTA");
+    expect(readNameStamp(row)?.canGenerateEmail).toBe(false);
+  });
+  it("repairs historical blank stamps without a new AI call and remains idempotent", async () => {
+    const raw = { ...blank, sourceName: "ANISH MEHTA" };
+    for (const method of ["FALLBACK", "AI"] as const) {
+      const historical = { ...raw, nameNormalization: JSON.stringify({
+        version: 1, source: raw.sourceName, firstName: "", lastName: "", fullName: "",
+        canGenerateEmail: false, nameChanged: true, method
+      }) };
+      const [recovered] = await normalizeDiscoverPersonNames([historical], { client: disabled });
+      expect(recovered.fullName).toBe("ANISH MEHTA");
+      expect(readNameStamp(recovered)?.canGenerateEmail).toBe(false);
+      expect(await normalizeDiscoverPersonNames([recovered], { client: disabled })).toEqual([recovered]);
+    }
+    expect(disabled.complete).not.toHaveBeenCalled();
+  });
+
+  it("keeps a safe display if AI returns null or fails instead of erasing it", async () => {
+    const raw = { ...blank, sourceName: "ANISH MEHTA" };
+    const nullResult = { id: "0", displayName: null, givenName: null, familyName: null, middleNames: [],
+      generationalSuffix: null, removedTokens: [], confidence: "LOW", canGenerateEmail: false };
+    const ai = { ...client(), complete: vi.fn(async () => ({ items: [nullResult] })) };
+    const [row] = await normalizeDiscoverPersonNames([raw], { client: ai });
+    expect(row.fullName).toBe("ANISH MEHTA");
+    expect(readNameStamp(row)?.canGenerateEmail).toBe(false);
+    expect(readNameStamp(row)?.method).toBe("FALLBACK");
+  });
+
+  it("falls back to stored name fields when a legacy sourceName is whitespace", async () => {
+    const [row] = await normalizeDiscoverPersonNames([{ ...person("Anish Mehta"), sourceName: "   " }], { client: disabled });
+    expect(row.fullName).toBe("Anish Mehta");
+    expect(row.sourceName).toBe("Anish Mehta");
+  });
+
+  it("repairs display only for an existing unavailable row without reviving an email", async () => {
+    const raw = { ...blank, sourceName: "ANISH MEHTA", inferredEmail: null,
+      emailStatus: "UNAVAILABLE", emailConfidence: "UNAVAILABLE", emailPattern: null, emailSource: null };
+    const { plans } = await planDiscoverNameRepairs([raw], () => format, { client: disabled });
+    expect(plans[0].fields).toMatchObject({ fullName: "ANISH MEHTA", firstName: "", lastName: "", inferredEmail: null, emailStatus: "UNAVAILABLE" });
+  });
 });

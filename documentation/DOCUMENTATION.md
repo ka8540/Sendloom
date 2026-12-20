@@ -2444,7 +2444,9 @@ language.
   AI** once a format exists, which forces past the cache), **Use source URL** (a
   direct public page parsed deterministically by `refreshCompanyEmailFormat`, no
   web search), and **Fix manually**. On success the card shows email domain,
-  pattern, confidence, source chips, and a compact agreement/conflict count. When
+  pattern and their respective confidence indicators in one pane, with linked
+  source cards and agreement/conflict counts alongside. The correction controls
+  sit below; the panes stack on narrow screens in both themes. When
   unavailable it explains the three options. All three paths regenerate existing
   people emails as inferred, never `VERIFIED`. Rate-limit and not-configured
   errors surface as safe messages.
@@ -3427,11 +3429,26 @@ records safe failures. No identity keys, allocations, ordering or relations chan
 Existing rows are unversioned until normalized. Source data already discarded by
 older ingestion cannot be recovered by this repair; it uses the best stored name.
 
-On unavailable AI, invalid schema, invented tokens or uncertain structure, unsafe
-components are empty and inferred email is Unavailable. A safe mononym/Unicode
-display can survive; otherwise the display is empty until normalization succeeds.
-Fallback source text is retained and can be retried explicitly. No transliteration
-or initial expansion is performed. Verified/non-pattern/terminal addresses remain
+On unavailable AI, exhausted budget, invalid schema, invented tokens or uncertain
+structure, unsafe components remain empty and inferred email is Unavailable. The
+fallback retains conservative, source-backed display text (including multi-part,
+uppercase and international names) and can remove recognized decoration using the
+existing parser, without using its split name components for email inference.
+A null AI display cannot erase this safe fallback. Role/company/placeholder text
+and profile URLs are not name evidence; where no safe source survives, the People
+table shows **Name unavailable** rather than a blank cell. No name is fabricated
+from a profile URL, and no additional profile fetch is performed.
+
+Historical blank FALLBACK or AI name snapshots with retained safe source text
+are recovered at the existing normalization boundary on GraphQL reads, cache
+reuse, materialization and export/import. This recovery is display-only, does not
+invalidate nonblank snapshots, and requires no extra AI call. Existing rows can
+be persisted using the same bounded dry-run/apply repair command below (including
+both person and cache stores); a read-time projection does not itself persist the
+name or change database search indexes. Rows whose source text was lost or never
+provided cannot be reconstructed without trustworthy source evidence. Fallback
+source text is retained and can be retried explicitly. No transliteration or
+initial expansion is performed. Verified/non-pattern/terminal addresses remain
 protected. Suppression overlays remain authoritative for displayed/exported emails.
 
 Deployment order:

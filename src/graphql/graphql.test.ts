@@ -1817,3 +1817,34 @@ describe("people query location filter (role/location groups)", () => {
     expect((await queryPeople(prisma, `, location: "United States"`)).totalCount).toBe(4);
   });
 });
+
+describe("Discover missing display name recovery", () => {
+  it("returns recovered names on the People table and nested reads without rewriting the row or inferring email", async () => {
+    const prisma = createFakePrisma();
+    seedCompany(prisma, { id: "comp_A", userId: "user_A" });
+    prisma._state.positions.push({ id: "pos_rec", companyId: "comp_A", category: "RECRUITING", displayName: "Recruiting", rawTitles: [] });
+    const raw = { id: "p_blank", userId: "user_A", companyId: "comp_A", positionId: "pos_rec",
+      sourceProfileId: "profile-fixture", sourceName: "ANISH MEHTA", firstName: "", lastName: "", fullName: "",
+      nameNormalization: JSON.stringify({ version: 1, source: "ANISH MEHTA", firstName: "", lastName: "", fullName: "",
+        canGenerateEmail: false, nameChanged: true, method: "FALLBACK" }),
+      currentTitle: "Recruitment", linkedinUrl: "https://www.linkedin.com/in/profile-fixture",
+      inferredEmail: null, emailStatus: "UNAVAILABLE", emailConfidence: "UNAVAILABLE", emailPattern: null, emailSource: null,
+      createdAt: new Date(), updatedAt: new Date() };
+    prisma._state.people.push(raw, { ...raw, id: "other", userId: "user_B", sourceProfileId: "other" });
+    const result = await graphql({
+      schema: prospectSchema,
+      source: `{
+        people(companyId: "comp_A") { totalCount edges { node { id fullName firstName lastName inferredEmail emailStatus linkedinUrl } } }
+        company(id: "comp_A") { positions { people { id fullName } } }
+      }`,
+      contextValue: makeContext({ user: FAKE_USER, prisma })
+    });
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.people).toMatchObject({ totalCount: 1, edges: [{ node: {
+      id: raw.id, fullName: "ANISH MEHTA", firstName: "", lastName: "", inferredEmail: null,
+      emailStatus: "UNAVAILABLE", linkedinUrl: raw.linkedinUrl
+    } }] });
+    expect(result.data?.company).toMatchObject({ positions: [{ people: [{ id: raw.id, fullName: "ANISH MEHTA" }] }] });
+    expect(raw.fullName).toBe("");
+  });
+});

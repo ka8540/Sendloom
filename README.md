@@ -241,7 +241,7 @@ Library plus create/edit wizard, with format switching, sanitized preview, merge
 
 ### Discover — `/prospects`
 
-`/prospects` is the Search History list (one row per company). `/prospects/[searchId]` is the detail workspace: company summary, email-format editor, role groups, people table, inline "Search this company", **Add 10 more**, and XLSX export. Feature-flagged by `PROSPECT_GRAPH_ENABLED` (legacy naming retained for deployment compatibility).
+`/prospects` is the Search History list (one row per company). `/prospects/[searchId]` is the detail workspace: company summary, a responsive email-format and evidence panel with three correction actions, role groups, people table, inline "Search this company", **Add 10 more**, and XLSX export. Feature-flagged by `PROSPECT_GRAPH_ENABLED` (legacy naming retained for deployment compatibility).
 
 The people pipeline is **permanent Postgres knowledge → Firecrawl → Tavily → Bright Data Google SERP → Apify**. Redis accelerates sanitized exact-intent reads and never becomes authoritative. `DiscoverPublicPerson`, `DiscoverProviderBatch`, and `DiscoverProviderBatchPerson` permanently store public people, intent membership, provenance, and independent provider cursors. A normal search returns existing matching people first, even a partial batch, without external discovery. Firecrawl returns public search metadata candidates only: Sendloom validates canonical LinkedIn identity, current employment, role semantics, location, and duplicates before persistence. All valid unique people are persisted; only the requested subset is allocated.
 
@@ -950,7 +950,9 @@ Security status changes. A later GitHub API snapshot on December 19, 2026 found 
 Discover names use one canonical, batched normalization boundary across provider,
 shared-cache, Add More, export/import and historical repair paths. Ambiguous names
 use the configured prospect OpenAI Responses model without web search; uncertain
-names cannot generate inferred email. Deploy the additive name-state migration
+names cannot generate inferred email. When normalization is unavailable, safe
+source-backed display names are retained (including recovery of historical blank
+name snapshots); rows with no safe name evidence show “Name unavailable”. Deploy the additive name-state migration
 before this code. See **Discover canonical person names and historical repair**
 in [DOCUMENTATION.md](./documentation/DOCUMENTATION.md) for deployment order and repair flags.
 Start historical repair with:

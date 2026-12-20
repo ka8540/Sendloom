@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { parsePersonName } from "@/services/prospects/prospect-person-name";
+import { looksLikeRoleTitle } from "@/services/prospects/role-title-evidence";
 import { OpenAiProspectClient, type AiClient, type AiCallBudget } from "@/services/prospects/prospect-ai";
 import { type DiscoverNameInput, type NameResult, NAME_NORMALIZATION_VERSION, isPlainDiscoverName, nameResultSchema, readNameStamp, tidyName, validateNameResult } from "@/services/prospects/discover-name-contract";
 
@@ -31,10 +33,50 @@ function canonical<T extends DiscoverNameInput>(p: T, sourceName: string, r: Nam
   if ("identityStatus" in normalized) normalized.identityStatus = canGenerateEmail ? "COMPLETE" : "INCOMPLETE";
   return normalized;
 }
-function fallback(source: string): NameResult {
-  // A plain mononym/non-Latin display is safe to retain without inventing a split.
-  const display = /^[\p{L}\p{M}'’\-]+$/u.test(source) ? source : "";
-  return { id: "", displayName: display, givenName: null, familyName: null, middleNames: [], generationalSuffix: null, removedTokens: [], confidence: "LOW", canGenerateEmail: false };
+// Never derive an identity from a LinkedIn URL/slug, a job title, or a company.
+const placeholder = /^(?:(?:linkedin|private|anonymous|unknown|deleted|unavailable)\s+)?(?:member|user|profile|person|name|candidate)$|^(?:unknown|unavailable|anonymous|private|linkedin|n\/a|none)$/iu;
+const organizationWord = /\b(?:company|corporation|corp|inc|llc|ltd|limited|group|staffing|solutions|services|team|linkedin)\b/iu;
+
+function matchesContext(value: string, p: DiscoverNameInput, companyName?: string) {
+  const normalized = tidyName(value).toLowerCase();
+  return [p.currentTitle, p.currentCompanyName, companyName].some(c => c && tidyName(c).toLowerCase() === normalized);
+}
+
+function sourceFor(p: DiscoverNameInput) {
+  // Legacy rows can contain a non-null but empty sourceName.
+  return [p.sourceName, p.fullName, [p.firstName, p.lastName].filter(Boolean).join(" ")]
+    .find(value => value && tidyName(value)) ?? "";
+}
+
+/** Preserve safe provider name text for display, never for inferring an address.
+ * Use the existing parser only to remove recognized decorations, not to obtain
+ * first/last name components. Reject role/company/placeholder text and require
+ * every output token to be traceable to the source. */
+function fallback(source: string, p: DiscoverNameInput, companyName?: string): NameResult {
+  const result: NameResult = { id: "", displayName: null, givenName: null, familyName: null, middleNames: [], generationalSuffix: null, removedTokens: [], confidence: "LOW", canGenerateEmail: false };
+  const clean = tidyName(source);
+  if (!clean || clean.length > 500 || placeholder.test(clean) || matchesContext(clean, p, companyName)) return result;
+
+  // Some search-provider titles include the headline after an explicit separator.
+  // Only isolate the prefix when the suffix actually resembles role/company text.
+  const split = /^(.+?)\s+[-–—|·]\s+(.+)$/u.exec(clean);
+  const nameText = split && (looksLikeRoleTitle(split[2]) || matchesContext(split[2], p, companyName)) ? split[1] : clean;
+  const shape = nameText.replace(/\([^()]*\)/gu, " ")
+    .replace(/[\p{Extended_Pictographic}\p{So}\p{Cf}\p{Emoji_Modifier}\uFE0E\uFE0F]/gu, " ");
+  if (!/^[\p{L}\p{M}\s'’.,\-‐-―]+$/u.test(shape)) return result;
+
+  const parsed = parsePersonName({ fullName: nameText }).fullName;
+  for (const candidate of [nameText, parsed]) {
+    const display = tidyName(candidate);
+    if (!/\p{L}/u.test(display) || display.length > 180 || display.split(" ").length > 12 ||
+      placeholder.test(display) || organizationWord.test(display) || looksLikeRoleTitle(display) ||
+      matchesContext(display, p, companyName)) continue;
+    const validated = validateNameResult({ ...result, displayName: display }, source, {
+      currentTitle: p.currentTitle, currentCompanyName: p.currentCompanyName ?? companyName
+    });
+    if (validated?.displayName) return validated;
+  }
+  return result;
 }
 /** ONE batched boundary for provider pages, cache reuse, materialization and backfill. */
 export async function normalizeDiscoverPersonNames<T extends DiscoverNameInput>(people: T[], options: NormalizationOptions = {}) {
@@ -42,16 +84,29 @@ export async function normalizeDiscoverPersonNames<T extends DiscoverNameInput>(
   const pending: Array<{ index: number; source: string }> = [];
   const result = people.map((p, index) => {
     const stamp = readNameStamp(p);
-    if (stamp && (stamp.method !== "FALLBACK" || !options.retryFallback)) { counts.reused++; return { ...p, sourceName: p.sourceName!, nameNormalization: p.nameNormalization! }; }
-    const source = p.sourceName ?? (p.fullName || [p.firstName, p.lastName].filter(Boolean).join(" "));
+    const source = sourceFor(p);
     const clean = tidyName(source);
-    if (isPlainDiscoverName(clean) && ![p.currentTitle, p.currentCompanyName, options.companyName].some(c => c && tidyName(c).toLowerCase() === clean.toLowerCase())) {
+    if (stamp && (stamp.method !== "FALLBACK" || !options.retryFallback)) {
+      // Older versions persisted empty display names (including valid AI null
+      // results). Repair these in place on every normal read/cache path without
+      // invalidating successful stamps or spending another AI call.
+      if (!tidyName(p.fullName)) {
+        const recovered = fallback(source, p, options.companyName);
+        if (recovered.displayName) {
+          counts.reused++;
+          return canonical(p, source, recovered, "FALLBACK");
+        }
+      }
+      counts.reused++;
+      return { ...p, sourceName: p.sourceName!, nameNormalization: p.nameNormalization! };
+    }
+    if (isPlainDiscoverName(clean) && !placeholder.test(clean) && !matchesContext(clean, p, options.companyName)) {
       counts.deterministic++;
       const [givenName, familyName] = clean.split(" ");
       return canonical(p, source, { id: "", displayName: clean, givenName, familyName, middleNames: [], generationalSuffix: null, removedTokens: [], confidence: "HIGH", canGenerateEmail: true }, "DETERMINISTIC");
     }
     pending.push({ index, source });
-    return canonical(p, source, fallback(clean), "FALLBACK");
+    return canonical(p, source, fallback(source, p, options.companyName), "FALLBACK");
   });
   const client = options.client ?? new OpenAiProspectClient();
   for (let offset = 0; offset < pending.length; offset += NAME_BATCH_SIZE) {
@@ -73,7 +128,11 @@ export async function normalizeDiscoverPersonNames<T extends DiscoverNameInput>(
         const p = people[entry.index];
         const accepted = validateNameResult(parsed.data.items.find(r => r.id === String(entry.index)), entry.source,
           { currentTitle: p.currentTitle, currentCompanyName: p.currentCompanyName ?? options.companyName });
-        if (!accepted) { counts.invalidOutput++; continue; }
+        if (!accepted || (accepted.displayName && (placeholder.test(accepted.displayName) ||
+          matchesContext(accepted.displayName, p, options.companyName)))) { counts.invalidOutput++; continue; }
+        // An absent AI display must not overwrite a conservative fallback.
+        // Keep the FALLBACK stamp so explicit retry remains possible.
+        if (!accepted.displayName && result[entry.index].fullName) continue;
         result[entry.index] = canonical(p, entry.source, accepted, "AI");
         counts.ai++;
       }
