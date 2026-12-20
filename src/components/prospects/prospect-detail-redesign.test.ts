@@ -584,3 +584,10 @@ describe("selection import actions UX", () => {
     expect(dock).not.toContain("styles.ghostButton");
   });
 });
+
+it("renders an explicit name-unavailable label instead of an empty People cell", () => {
+  expect(DETAIL_SOURCE).toContain('const displayName = person.fullName.trim() || "Name unavailable"');
+  expect(DETAIL_SOURCE).toContain('className={styles.personName} title={displayName}');
+  expect(DETAIL_SOURCE).toContain('label={`Select ${displayName}`}');
+  expect(DETAIL_SOURCE).toContain('aria-label={`Open ${displayName} on LinkedIn`}');
+});

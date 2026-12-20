@@ -1034,3 +1034,27 @@ describe("legacy name cache boundaries", () => {
     });
   });
 });
+
+describe("historical blank Discover names", () => {
+  it.each(["EXACT", "COMPANY_POOL", "LOCAL_PERSON"])("recovers the display on %s reuse without fetching another provider page", async mode => {
+    const service = buildService();
+    const clean = cachePerson("missing-name-fixture", { firstName: "Anish", lastName: "Mehta", fullName: "Anish Mehta", positionCategory: "RECRUITING", currentTitle: "Recruiter" });
+    await seedCache(service, params(FINGERPRINT, async () => dataset([clean])));
+    const historical = {
+      ...clean, firstName: "", lastName: "", fullName: "", sourceName: "ANISH MEHTA",
+      nameNormalization: JSON.stringify({ version: 1, source: "ANISH MEHTA", firstName: "", lastName: "", fullName: "",
+        canGenerateEmail: false, nameChanged: true, method: "FALLBACK" }),
+      inferredEmail: null, emailStatus: "UNAVAILABLE", emailConfidence: "UNAVAILABLE", emailPattern: null, emailSource: null
+    };
+    Object.assign(prisma._state.discoverCachePeople[0], historical);
+    const provider = vi.fn(async () => { throw new Error("Provider must not run"); });
+    const request = mode === "EXACT" ? params(FINGERPRINT, provider) : companyPoolParams({
+      fingerprint: "new-name-fixture", provider,
+      ...(mode === "LOCAL_PERSON" ? { filter: () => [], lookupLocalPeople: async () => ({ dataset: dataset([historical]), candidatePersonCount: 1, matchingPersonCount: 1 }) } : {})
+    });
+    const result = await service.lookupReusableDataset(lookupParams(request));
+    expect(provider).not.toHaveBeenCalled();
+    expect(result.dataset.people[0]).toMatchObject({ sourceProfileId: historical.sourceProfileId,
+      linkedinUrl: historical.linkedinUrl, fullName: "ANISH MEHTA", firstName: "", lastName: "", inferredEmail: null, emailStatus: "UNAVAILABLE" });
+  });
+});

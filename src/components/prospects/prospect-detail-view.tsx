@@ -3187,6 +3187,9 @@ function PeopleTable({
         </span>
       </div>
       {people.map((person) => {
+        // A provider may genuinely lack name evidence; do not render a blank
+        // cell or derive a name from its profile URL.
+        const displayName = person.fullName.trim() || "Name unavailable";
         const badge = emailStatusBadge(person.emailStatus);
         const copyable = isEmailCopyable(person);
         const copied = copiedId === person.id;
@@ -3196,13 +3199,13 @@ function PeopleTable({
             <span className={styles.cellSelect} role="cell" data-label="Select">
               <SelectionCheckbox
                 checked={selected}
-                label={`Select ${person.fullName}`}
+                label={`Select ${displayName}`}
                 onChange={() => onTogglePerson(person.id)}
               />
             </span>
             <span className={styles.cellName} role="cell" data-label="Person">
-              <span className={styles.personName} title={person.fullName}>
-                {person.fullName}
+              <span className={styles.personName} title={displayName}>
+                {displayName}
               </span>
             </span>
             <span className={styles.cellTitle} role="cell" data-label="Role" title={person.currentTitle ?? undefined}>
@@ -3241,7 +3244,7 @@ function PeopleTable({
                 target={EXTERNAL_LINK_TARGET}
                 rel={EXTERNAL_LINK_REL}
                 className={styles.linkButton}
-                aria-label={`Open ${person.fullName} on LinkedIn`}
+                aria-label={`Open ${displayName} on LinkedIn`}
                 data-discover-tour="profile-link"
               >
                 <ExternalLink aria-hidden="true" />

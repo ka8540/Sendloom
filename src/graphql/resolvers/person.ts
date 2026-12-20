@@ -47,7 +47,7 @@ export const personQueries = {
     // state of whatever address a row used to hold never pins it to that
     // address. ProspectPerson.emailStatus then overlays the suppression list
     // onto the address actually being shown.
-    const canonicalRows = await normalizeDiscoverPersonNames(rows);
+    const canonicalRows = await normalizeDiscoverPersonNames(rows, { companyName: company.officialName ?? company.name });
     const derivedRows = canonicalRows.map((person) => ({
       ...person,
       ...resolveProspectPersonEmail(person, company, {

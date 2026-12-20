@@ -950,7 +950,9 @@ Security status changes. A later GitHub API snapshot on December 19, 2026 found 
 Discover names use one canonical, batched normalization boundary across provider,
 shared-cache, Add More, export/import and historical repair paths. Ambiguous names
 use the configured prospect OpenAI Responses model without web search; uncertain
-names cannot generate inferred email. Deploy the additive name-state migration
+names cannot generate inferred email. When normalization is unavailable, safe
+source-backed display names are retained (including recovery of historical blank
+name snapshots); rows with no safe name evidence show “Name unavailable”. Deploy the additive name-state migration
 before this code. See **Discover canonical person names and historical repair**
 in [DOCUMENTATION.md](./documentation/DOCUMENTATION.md) for deployment order and repair flags.
 Start historical repair with:
