@@ -247,7 +247,6 @@ export function LandingSequences() {
             Step {active + 1} of 3. {steps[active].body}
           </div>
         </div>
-        <div className={s.progress} />
       </div>
     </div>
   );

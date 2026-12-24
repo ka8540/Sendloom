@@ -63,7 +63,7 @@
   fill: var(--brand);
   color: var(--brand);
 }
-.track:not([data-mode="scroll"]) :is(.play, .hint, .progress) {
+.track:not([data-mode="scroll"]) :is(.play, .hint) {
   display: none;
 }
 .track:not([data-mode]) :is(.action, .footer, .preview) {
@@ -575,15 +575,6 @@
   background: var(--brand);
   box-shadow: 0 0 0 0.32cqw var(--wash);
 }
-.progress {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: var(--brand);
-  height: 2px;
-  transform-origin: left;
-}
 .sr {
   position: absolute;
   width: 1px;
@@ -648,9 +639,6 @@
 }
 .steps button:nth-child(3) {
   --fill: calc(100% * (var(--position) - 1));
-}
-.progress {
-  transform: scaleX(var(--progress, 0));
 }
 @media (max-aspect-ratio: 1/1), (max-width: 740px) {
   .wrap {

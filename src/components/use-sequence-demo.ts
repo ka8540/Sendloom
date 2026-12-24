@@ -50,7 +50,6 @@ export function useSequenceDemo() {
       style.setProperty("--scale", String(scale));
       style.setProperty("--guide", `translate3d(${left}%,${hop}%,0) rotate(${tilt}deg)`);
       style.setProperty("--bubble", String(bubble));
-      style.setProperty("--progress", String(progress));
       if (current !== step) {
         current = step;
         const focused = document.activeElement;
