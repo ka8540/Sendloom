@@ -6,7 +6,6 @@ import { Analytics } from "@vercel/analytics/next";
 import "@/app/globals.css";
 import { CsrfFetchPatch } from "@/components/csrf-fetch-patch";
 import { ErrorToastProvider } from "@/components/error-toast-provider";
-import { ManualProvider } from "@/components/manual/ManualProvider";
 import { themeInitScript } from "@/lib/theme";
 
 /*
@@ -112,11 +111,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </a>
         <CsrfFetchPatch />
         <ErrorToastProvider>
-          <ManualProvider>
-            {children}
-            <SpeedInsights />
-            <Analytics />
-          </ManualProvider>
+          {children}
+          <SpeedInsights />
+          <Analytics />
         </ErrorToastProvider>
       </body>
     </html>

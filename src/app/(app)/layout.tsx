@@ -2,6 +2,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { AppMobileGate } from "@/components/app-mobile-gate";
+import { ManualProvider } from "@/components/manual/ManualProvider";
 import { AppNav } from "@/components/nav";
 import { BackButton } from "@/components/back-button";
 import { NotificationCenter } from "@/components/notification-center";
@@ -71,16 +72,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <>
       <SidebarPreferenceScript />
       <AppMobileGate userAgent={userAgent}>
-        <div className="shell">
-          <AppNav initialCollapsed={initialSidebarCollapsed} isAdmin={isAdminUser(user)} profilePhotoUrl={profilePhotoUrl} />
-          <main className="content">
-            <div className="content-toolbar">
-              <BackButton fallbackHref={defaultBackHref} />
-              <NotificationCenter />
-            </div>
-            {children}
-          </main>
-        </div>
+        <ManualProvider key={user.id} userId={user.id}>
+          <div className="shell">
+            <AppNav initialCollapsed={initialSidebarCollapsed} isAdmin={isAdminUser(user)} profilePhotoUrl={profilePhotoUrl} />
+            <main className="content">
+              <div className="content-toolbar">
+                <BackButton fallbackHref={defaultBackHref} />
+                <NotificationCenter />
+              </div>
+              {children}
+            </main>
+          </div>
+        </ManualProvider>
       </AppMobileGate>
     </>
   );
