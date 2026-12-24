@@ -6,6 +6,7 @@ import { BrandText } from "@/components/brand-text";
 import { LandingCommandCenter } from "@/components/landing-command-center";
 import { LandingDataCard } from "@/components/landing-data-card";
 import { LandingHeroFlow } from "@/components/landing-hero-flow";
+import { LandingSequences } from "@/components/landing-sequences";
 import { LandingMotion } from "@/components/landing-motion";
 import { LandingNav } from "@/components/landing-nav";
 import { LandingPointerFX } from "@/components/landing-pointer-fx";
@@ -25,7 +26,7 @@ import styles from "@/app/landing.module.css";
  * Two deliberate constraints govern this file:
  *
  *   1. Layout families do not repeat. Hero (split copy/visual), integration strip
- *      (inline row), chapter 01 (sticky-scroll story), chapter 02 (offset split),
+ *      (inline row), chapter 01 (sticky-scroll story), chapter 02 (guided demo),
  *      chapter 03 (full-bleed visual), chapter 04 (video-led split),
  *      safety (two-column list), CTA (panel). Eight distinct compositions.
  *   2. Exactly four chapter labels exist on the page. They are the only
@@ -50,20 +51,13 @@ type Chapter = {
   intro: string;
 };
 
-const chapters: Record<"data" | "sequences" | "control" | "product", Chapter> = {
+const chapters: Record<"data" | "control" | "product", Chapter> = {
   data: {
     index: "01",
     label: "Data",
     headline: { lead: "Find the people worth writing to.", emphasis: "In minutes." },
     intro:
       "Bring your own list or use Discover to find relevant people. Review suggested work contacts before adding them to outreach."
-  },
-  sequences: {
-    index: "02",
-    label: "Sequences",
-    headline: { lead: "Cold email that stays", emphasis: "measured", trail: "." },
-    intro:
-      "Write once, pair it with a sender, and let the run pace itself. Follow-ups are scheduled deliberately rather than fired off in a burst."
   },
   control: {
     index: "03",
@@ -118,24 +112,6 @@ const dataStories = [
   }
 ] as const;
 
-const sequenceFeatures = [
-  {
-    title: "Write it once.",
-    body: "Plain text, HTML, or structured JSON, with merge variables, attachments, and inline AI help. Preview it as a real email before it goes anywhere.",
-    meta: "Plain text, HTML, JSON"
-  },
-  {
-    title: "Send from your own inbox.",
-    body: "Connect Gmail or Google Workspace through OAuth and send from the mailbox your recipients already recognise, not an anonymous relay.",
-    meta: "Google OAuth, sender profiles"
-  },
-  {
-    title: "Follow up on purpose.",
-    body: "Set the send window and cadence, then stop the sequence the moment a reply changes the plan.",
-    meta: "Send windows, pacing guardrails"
-  }
-] as const;
-
 /*
  * Safety points. Deliberately not presented as cards: these are claims about
  * how the product behaves, and a bordered box around each one would add
@@ -175,7 +151,7 @@ export default function LandingPage() {
   //
   //   #home          hero              nav "Home"
   //   #why-sendloom  chapter 01, Data  nav "Why Sendloom"
-  //   #workflow      chapter 02, Seq.  nav "Workflow", hero "See how it works"
+  //   #workflow      chapter 02, Seq.  nav "Workflow"
   //   #contact       footer            nav "Contact"
   //
   // `id="top"` stays for any saved link to the old target, and the skip link
@@ -292,26 +268,9 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ================== CHAPTER 02 - SEQUENCES ==================
-          Offset split: sticky headline column, stacked feature rows.
-          Target of both the nav's "Workflow" link and the hero's
-          "See how it works". */}
-      <section className={styles.chapter} id="workflow">
-        <div className={styles.split}>
-          <div className={styles.splitAside}>
-            <ChapterHead chapter={chapters.sequences} />
-          </div>
-
-          <ol className={styles.steps}>
-            {sequenceFeatures.map((feature) => (
-              <li key={feature.title} className={styles.step} data-reveal>
-                <h3 className={styles.stepTitle}>{feature.title}</h3>
-                <p className={styles.stepBody}>{feature.body}</p>
-                <p className={styles.cellMeta}>{feature.meta}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
+      {/* Chapter 02 is the destination of the Workflow links. */}
+      <section className={styles.workflow} id="workflow" aria-label="Sequences">
+        <LandingSequences />
       </section>
 
       {/* =================== CHAPTER 03 - CONTROL ===================

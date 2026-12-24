@@ -19,6 +19,8 @@ export function LandingMotion() {
 
     let revert: (() => void) | undefined;
     let cancelled = false;
+    const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    const initialWorkflow = window.location.hash === "#workflow" && navigation?.type === "navigate";
 
     void (async () => {
       const [{ gsap }, { ScrollTrigger }] = await Promise.all([
@@ -274,6 +276,16 @@ export function LandingMotion() {
       });
 
       ScrollTrigger.refresh();
+
+      // The Data deck changes height after hydration. Resolve a fresh Workflow
+      // deep link against its final position without disturbing restored scroll.
+      if (initialWorkflow) {
+        requestAnimationFrame(() => {
+          if (!cancelled && window.location.hash === "#workflow" && window.scrollY < window.innerHeight) {
+            document.getElementById("workflow")?.scrollIntoView({ behavior: "instant" });
+          }
+        });
+      }
 
       revert = () => {
         media.revert();
