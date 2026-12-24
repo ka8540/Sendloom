@@ -25,7 +25,7 @@ export type Integration = {
   slug: string;
 };
 
-function GmailMark({ className }: MarkProps) {
+export function GmailMark({ className }: MarkProps) {
   return (
     <svg className={className} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
       <path

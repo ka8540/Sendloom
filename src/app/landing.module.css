@@ -960,86 +960,11 @@
   .dataDetails > :nth-child(6) { --delay: 275ms; }
 }
 
-/* ---- Chapter 02: offset split ----
-   Sticky headline column beside stacked rows. Rows are separated by
-   a single hairline rather than boxed, so the column reads as one
-   argument in three parts. */
-
-.split {
-  display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  gap: clamp(2rem, 6vw, 5rem);
-  align-items: start;
-}
-
-.splitAside {
-  position: sticky;
-  top: 7rem;
-}
-
-.splitAside .chapterHead {
-  margin-bottom: 0;
-}
-
-.steps {
-  display: grid;
-  gap: var(--space-6);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
-}
-
-/* The rule is a gradient hairline that fades out before the right edge rather
-   than a full-width border. A hard line drawn edge to edge reads as a table;
-   a fading one reads as a division inside a single argument. */
-.step {
+/* Chapter 02 reserves its own room for the fixed header when pinned. */
+.workflow {
   position: relative;
-  display: grid;
-  gap: var(--space-2);
-  padding-top: var(--space-6);
-}
-
-.step::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(90deg, var(--line), color-mix(in srgb, var(--line) 25%, transparent) 72%, transparent);
-}
-
-.step:first-child {
-  padding-top: 0;
-}
-
-.step:first-child::before {
-  display: none;
-}
-
-.stepTitle {
-  margin: 0;
-  font-family: var(--font-editorial);
-  font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--track-heading);
-  transition: color var(--duration-base) var(--ease-out);
-}
-
-/* The whole row responds, but only in colour — these are statements, not
-   controls, so nothing here lifts or grows. */
-@media (hover: hover) and (pointer: fine) {
-  .step:hover .stepTitle {
-    color: var(--accent-strong);
-  }
-}
-
-.stepBody {
-  margin: 0;
-  max-width: var(--measure);
-  color: var(--muted);
-  line-height: var(--leading-body);
+  z-index: 2;
+  scroll-margin-top: -6rem;
 }
 
 /* ---- Chapter 03: full-bleed product visual ---- */
@@ -1326,21 +1251,6 @@
 
   .productCopy .chapterHead {
     margin-bottom: var(--space-5);
-  }
-}
-
-@media (max-width: 900px) {
-
-  .split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .splitAside {
-    position: static;
-  }
-
-  .splitAside .chapterHead {
-    margin-bottom: var(--space-6);
   }
 }
 
@@ -3410,7 +3320,6 @@
   }
 
   .heroNode,
-  .stepTitle,
   .dataStep,
   .dataSummary > *,
   .dataDetails > *,
