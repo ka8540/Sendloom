@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { Fragment, type CSSProperties } from "react";
-import { Check } from "lucide-react";
+import { Fragment } from "react";
 import Link from "next/link";
 
 import { BrandText } from "@/components/brand-text";
 import { LandingCommandCenter } from "@/components/landing-command-center";
+import { LandingDataCard } from "@/components/landing-data-card";
 import { LandingHeroFlow } from "@/components/landing-hero-flow";
 import { LandingMotion } from "@/components/landing-motion";
 import { LandingNav } from "@/components/landing-nav";
@@ -12,7 +12,6 @@ import { LandingPointerFX } from "@/components/landing-pointer-fx";
 import { LandingProductPreview } from "@/components/landing-product-preview";
 import { integrations } from "@/components/marketing/integration-marks";
 import { MarketingFooter } from "@/components/marketing/MarketingFooter";
-import { SendloomLogo } from "@/components/sendloom-logo";
 
 import styles from "@/app/landing.module.css";
 
@@ -98,28 +97,26 @@ const chapters: Record<"data" | "sequences" | "control" | "product", Chapter> = 
 const dataStories = [
   {
     index: "01",
+    view: "imports",
     title: "Imports",
     body: "Upload a CSV or XLSX, map your fields once, and keep every column intact for the sends that follow.",
     meta: "CSV, XLSX, field mapping"
   },
   {
     index: "02",
+    view: "discover",
     title: "Discover",
     body: "Search by company, role, and location, then review inferred work contacts before they enter a run.",
     meta: "Company, role, location"
   },
   {
     index: "03",
+    view: "review",
     title: "Build your outreach list",
     body: "Review the people and inferred work contacts you find, then add selected results to a list for your next sequence.",
     meta: "Review, select, add"
   }
 ] as const;
-
-/* Stagger helper for the product visuals: each revealed element carries its
-   transition delay as a custom property so no per-item classes are needed.
-   Scaled down so a freshly activated card finishes revealing quickly. */
-const delay = (seconds: number) => ({ "--d": `${seconds * 0.7}s` }) as CSSProperties;
 
 const sequenceFeatures = [
   {
@@ -172,176 +169,6 @@ const safetyPoints = [
 ] as const;
 
 export default function LandingPage() {
-  /* The three product visuals for the Data chapter, in story order. Rendered
-     as static markup; LandingMotion deals them as a deck on desktop. All
-     names and companies are fictional. */
-  const dataVisuals = [
-    <article key="imports" className={styles.dataCard} data-story-card data-reveal aria-label="Imports: mapping a CSV to contact fields">
-      <div className={styles.winBar}>
-        <SendloomLogo className={styles.winMark} />
-        <span className={styles.winTitle}>Imports</span>
-        <span className={styles.winMeta}>your_list.csv</span>
-      </div>
-      <div className={styles.winBody}>
-        <div className={`${styles.winIntro} ${styles.rv}`} style={delay(0.05)}>
-          <div>
-            <p className={styles.winScreenTitle}>Map fields</p>
-            <p className={styles.winSub}>Match your file columns to Sendloom.</p>
-          </div>
-          <span className={styles.winCount}>228 contacts</span>
-        </div>
-        <div className={`${styles.winHead} ${styles.rv}`} style={delay(0.14)}>
-          <span>CSV column</span>
-          <span>Sendloom field</span>
-          <span aria-hidden="true" />
-        </div>
-        {[
-          ["first_name", "First Name"],
-          ["last_name", "Last Name"],
-          ["email", "Email"],
-          ["company", "Company"]
-        ].map(([column, field], row) => (
-          <div key={column} className={`${styles.winRow} ${styles.rv}`} style={delay(0.2 + row * 0.06)}>
-            <span className={styles.srcField}>{column}</span>
-            <span className={styles.fieldControl}>
-              {field}
-              <i className={styles.chev} aria-hidden="true" />
-            </span>
-            <span className={styles.rowStatus}>
-              <Check aria-hidden="true" />
-            </span>
-          </div>
-        ))}
-      </div>
-      <div className={styles.winFoot}>
-        <span className={styles.footOk}>
-          <Check aria-hidden="true" />
-          4 of 4 mapped
-        </span>
-        <span className={styles.chipReady}>Ready</span>
-      </div>
-    </article>,
-
-    <article key="discover" className={styles.dataCard} data-story-card data-reveal aria-label="Discover: searching contacts by company, role, and location">
-      <div className={styles.winBar}>
-        <SendloomLogo className={styles.winMark} />
-        <span className={styles.winTitle}>Discover</span>
-        <span className={styles.winMeta}>12 results</span>
-      </div>
-      <div className={styles.winBody}>
-        <div className={`${styles.filterRow} ${styles.rv}`} style={delay(0.05)}>
-          {[
-            ["Company", "Stripe"],
-            ["Role", "Software Engineer"],
-            ["Location", "San Francisco"]
-          ].map(([label, value]) => (
-            <span key={label} className={styles.filterField}>
-              <span className={styles.filterLabel}>{label}</span>
-              {value}
-            </span>
-          ))}
-        </div>
-        <div className={`${styles.winHead} ${styles.headPeople} ${styles.rv}`} style={delay(0.14)}>
-          <span aria-hidden="true" />
-          <span>Person</span>
-          <span>Role</span>
-          <span className={styles.colCompany}>Company</span>
-          <span className={styles.colLocation}>Location</span>
-        </div>
-        {[
-          ["Maya Chen", "Software Engineer", "Stripe", "San Francisco", true],
-          ["Ethan Miller", "Backend Engineer", "Stripe", "New York", false],
-          ["Priya Shah", "Platform Engineer", "Stripe", "Seattle", false]
-        ].map(([name, role, company, location, selected], row) => (
-          <div
-            key={name as string}
-            className={
-              selected
-                ? `${styles.winRow} ${styles.rowPeople} ${styles.winRowSelected} ${styles.rv}`
-                : `${styles.winRow} ${styles.rowPeople} ${styles.rv}`
-            }
-            style={delay(0.2 + row * 0.07)}
-          >
-            <span className={styles.selBox} aria-hidden="true">
-              {selected ? <Check /> : null}
-            </span>
-            <span className={styles.personName}>{name}</span>
-            <span className={styles.cellMuted}>{role}</span>
-            <span className={`${styles.cellMuted} ${styles.colCompany}`}>{company}</span>
-            <span className={`${styles.cellMuted} ${styles.colLocation}`}>{location}</span>
-          </div>
-        ))}
-      </div>
-      <div className={`${styles.winFoot} ${styles.rv}`} style={delay(0.5)}>
-        <span>1 selected</span>
-        <span className={styles.footAction}>Add selected to import</span>
-      </div>
-    </article>,
-
-    <article key="outreach-list" className={styles.dataCard} data-story-card data-reveal aria-label="Discover: reviewing people for an outreach list">
-      <div className={styles.winBar}>
-        <SendloomLogo className={styles.winMark} />
-        <span className={styles.winTitle}>Add to outreach</span>
-        <span className={styles.winMeta}>From Discover</span>
-      </div>
-      <div className={styles.winBody}>
-        <div className={`${styles.winIntro} ${styles.rv}`} style={delay(0.05)}>
-          <div>
-            <p className={styles.winScreenTitle}>Review contacts</p>
-            <p className={styles.winSub}>Choose who belongs on your list.</p>
-          </div>
-          <span className={styles.winCount}>3 contacts</span>
-        </div>
-        <div className={`${styles.enrichProgress} ${styles.rv}`} style={delay(0.12)}>
-          <span className={styles.enrichTrack} aria-hidden="true">
-            <span className={styles.enrichFill} />
-          </span>
-          <span>2 of 3 selected</span>
-        </div>
-        <div className={`${styles.enrichRow} ${styles.rv}`} style={delay(0.2)}>
-          <span className={styles.avatar} aria-hidden="true">MC</span>
-          <span className={styles.enrichWho}>
-            <span className={styles.personName}>Maya Chen</span>
-            <span className={styles.cellMuted}>Stripe</span>
-          </span>
-          <span className={styles.mailField}>maya@stripe.com</span>
-          <span className={`${styles.statusChip} ${styles.statusFound}`}>Selected</span>
-        </div>
-        <div className={`${styles.enrichRow} ${styles.rv}`} style={delay(0.27)}>
-          <span className={styles.avatar} aria-hidden="true">EM</span>
-          <span className={styles.enrichWho}>
-            <span className={styles.personName}>Ethan Miller</span>
-            <span className={styles.cellMuted}>Linear</span>
-          </span>
-          <span className={styles.swapCell}>
-            <span className={`${styles.mailField} ${styles.mailFieldEmpty} ${styles.swapPending}`}>
-              <i className={styles.searchDot} aria-hidden="true" />
-              Reviewing
-            </span>
-            <span className={`${styles.mailField} ${styles.swapFound}`}>ethan@linear.com</span>
-          </span>
-          <span className={`${styles.swapCell} ${styles.swapStatus}`}>
-            <span className={`${styles.statusChip} ${styles.statusSearching} ${styles.swapPending}`}>Review</span>
-            <span className={`${styles.statusChip} ${styles.statusFound} ${styles.swapFound}`}>Selected</span>
-          </span>
-        </div>
-        <div className={`${styles.enrichRow} ${styles.rv}`} style={delay(0.34)}>
-          <span className={styles.avatar} aria-hidden="true">PS</span>
-          <span className={styles.enrichWho}>
-            <span className={styles.personName}>Priya Shah</span>
-            <span className={styles.cellMuted}>Figma</span>
-          </span>
-          <span className={styles.mailField}>priya@figma.com</span>
-          <span className={`${styles.statusChip} ${styles.statusSearching}`}>Review</span>
-        </div>
-      </div>
-      <div className={`${styles.winFoot} ${styles.rv}`} style={delay(0.5)}>
-        <span>Review inferred work contacts</span>
-        <span className={styles.chipReady}>Add selected</span>
-      </div>
-    </article>
-  ];
-
   // Anchor contract for the nav and footer. Every in-page link on the public
   // surface resolves to one of these, and they appear in document order so the
   // nav's active-section indicator advances left to right as you scroll:
@@ -443,7 +270,7 @@ export default function LandingPage() {
               story → demo on mobile and story | demo on desktop. The enhanced
               desktop grid lifts every step into one left-hand cell and every
               card into the right-hand deck. */}
-          {dataStories.map((story, i) => (
+          {dataStories.map((story) => (
             <Fragment key={story.title}>
               <div className={styles.dataStep} data-story-step data-reveal>
                 <p className={styles.dataStepIndex}>{story.index}</p>
@@ -451,7 +278,7 @@ export default function LandingPage() {
                 <p className={styles.dataStepBody}>{story.body}</p>
                 <p className={styles.cellMeta}>{story.meta}</p>
               </div>
-              {dataVisuals[i]}
+              <LandingDataCard view={story.view} />
             </Fragment>
           ))}
 

@@ -53,7 +53,7 @@ export function LandingMotion() {
       const story = document.querySelector<HTMLElement>("[data-story]");
       const media = gsap.matchMedia();
       if (story) {
-        media.add("(min-width: 1024px)", () => {
+        media.add("(min-width: 1024px) and (prefers-reduced-motion: no-preference)", () => {
           story.setAttribute("data-story", "enhanced");
 
           const cards = gsap.utils.toArray<HTMLElement>("[data-story-card]", story);
@@ -68,26 +68,24 @@ export function LandingMotion() {
           const count = cards.length;
           let activeIndex = -1;
 
-          /*
-           * Persistent deck. Every card always occupies a slot and stays
-           * visible — no state, at any scroll position, has opacity below
-           * 0.5, so fast scrolling can never produce an empty stage:
-           *
-           *   seated    front, fully opaque
-           *   waiting   stacked below the active card, peeking out
-           *   passed    settled just above/behind, subdued but present
-           *
-           * x measures distance from the card's seat in story steps
-           * (x = 0 … seated, x = -1 … next slot down, x = +1 … dealt).
-           */
+          // One index owns the copy, foreground card and progress highlight.
+          // Stop dealing at the last card while the final progress segment fills.
           const apply = (progress: number) => {
+            const index = progress < 0.3 ? 0 : progress < 0.67 ? 1 : 2;
+            const position = Math.min(progress * count - 0.28, count - 1);
             cards.forEach((card, i) => {
-              const x = progress * count - (i + 0.28);
+              const x = position - i;
               let y = 0;
               let rotation = 0;
               let scale = 1;
               let opacity = 1;
-              if (x < -0.5) {
+              if (i === index) {
+                // Keep the foreground opaque through the handoff in both directions.
+                const lift = Math.min(1, Math.max(0, (x - 0.19) / 0.44));
+                y = -10 * lift;
+                rotation = -0.82 * lift;
+                scale = 1 - 0.018 * lift;
+              } else if (x < -0.5) {
                 /* Waiting in the deck below: slot 1 peeks, slot 2 sits deeper. */
                 const t = Math.min(-x - 0.5, 2);
                 y = Math.min(t * 26, 26);
@@ -102,13 +100,9 @@ export function LandingMotion() {
                 scale = 1 - Math.min(t * 0.03, 0.05);
                 opacity = 1 - Math.min(t * 0.3, 0.6);
               }
-              gsap.set(card, { y, rotation, scale, opacity, zIndex: Math.round(100 - Math.abs(x) * 20) });
+              gsap.set(card, { y, rotation, scale, opacity, zIndex: count - Math.abs(i - index) });
             });
 
-            /* Discrete active story: text is driven by this alone, never by
-               transition opacity, so it cannot all be zero at once. A fast
-               flick lands directly on the final state — no queue, no wait. */
-            const index = progress < 0.3 ? 0 : progress < 0.67 ? 1 : 2;
             if (index !== activeIndex) {
               activeIndex = index;
               steps.forEach((step, i) => step.toggleAttribute("data-active", i === index));
