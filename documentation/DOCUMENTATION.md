@@ -1221,7 +1221,8 @@ The landing page is a branded marketing page with:
 - Landing pointer effects.
 - Glass/floating nav that changes on scroll.
 - Product story around Imports, Discover, building an outreach list, Sequences, Gmail sending, and tracking.
-- The third Data story shows selected Discover contacts being added to outreach; no Hunter setup or Finder marketing appears.
+- The Data chapter pairs a summary with field mappings, Discover results, or outreach selections. These light and dark previews use fictional contacts and identify inferred email addresses. No Hunter setup or Finder marketing appears.
+- Desktop scrolling advances the three cards in either direction. Smaller screens stack the previews. With reduced motion or JavaScript disabled, visitors can read all three examples without animation.
 - Responsible-outreach trust points.
 - Theme switcher.
 

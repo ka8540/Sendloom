@@ -357,6 +357,8 @@ Old admin URLs remain as redirects: `/admin/restrictions` → `/admin/users?stat
 
 `/` (landing), `/product` (Product Tour), `/login`, `/signup`, `/faq`, `/privacy`, `/terms`, `/abuse`, `/verify-eligibility`, plus the token routes `/track/open/[token]`, `/track/click/[token]`, and `/unsubscribe/[token]`. Email/password signup is a two-stage flow: credentials first, then the six-digit code sent to that email. Google signup/login is unchanged.
 
+The landing page’s Data section uses split-view previews to show CSV field mapping, Discover results, and contact review. The previews use sample data and never add contacts to a workspace.
+
 The landing page introduces `/product` in a Product chapter after Data, Sequences, and Control. Its **See product tour** CTA opens the public tour in the same tab; the public navbar has no Product link. The teaser uses one muted Sequence preview. The tour shows real Discover, Import, Templates, and Sequences demos served directly from public Cloudflare R2 URLs, with feature videos started by the visitor and signup CTAs pointing to `/signup`. No video files are stored in the repository.
 
 Visitors with a valid session are redirected from the landing and auth pages straight to `/workspace`.
