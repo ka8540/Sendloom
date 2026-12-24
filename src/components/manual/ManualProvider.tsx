@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { usePathname } from "next/navigation";
 
 import type { ManualConfig, ManualStep } from "@/components/manual/manualTypes";
+import { isManualComplete, markManualComplete } from "@/components/manual/manualProgress";
 import { ManualButton } from "@/components/manual/ManualButton";
 import { ManualOverlay } from "@/components/manual/ManualOverlay";
 import { filterAvailableManualSteps, isManualTargetPresent } from "@/components/manual/manualSteps";
@@ -25,7 +26,6 @@ type ManualContextValue = {
 };
 
 const ManualContext = createContext<ManualContextValue | null>(null);
-const STORAGE_PREFIX = "sendloom.manual.completed.";
 const AUTO_OPEN_DELAY_MS = 650;
 const SCROLL_KEYS = new Set([
   "ArrowDown",
@@ -38,28 +38,6 @@ const SCROLL_KEYS = new Set([
   "PageUp",
   " "
 ]);
-
-function getStorageKey(manual: ManualConfig, stage: string | null) {
-  const stageSuffix = stage ? `.${stage}` : "";
-  const versionSuffix = manual.version ? `.${manual.version}` : "";
-  return `${STORAGE_PREFIX}${manual.id}${stageSuffix}${versionSuffix}`;
-}
-
-function isManualComplete(manual: ManualConfig, stage: string | null) {
-  try {
-    return window.localStorage.getItem(getStorageKey(manual, stage)) === "true";
-  } catch {
-    return false;
-  }
-}
-
-function markManualComplete(manual: ManualConfig, stage: string | null) {
-  try {
-    window.localStorage.setItem(getStorageKey(manual, stage), "true");
-  } catch {
-    // If storage is unavailable, keep the current session state only.
-  }
-}
 
 function resolveStepsForStage(manual: ManualConfig, stage: string | null): ManualStep[] {
   const base = manual.resolveSteps ? manual.resolveSteps(stage) : manual.steps;
@@ -94,11 +72,7 @@ export function useManual() {
   return value;
 }
 
-export function ManualProvider({ children }: { children: React.ReactNode }) {
-  return <ManualRuntime>{children}</ManualRuntime>;
-}
-
-function ManualRuntime({ children }: { children: React.ReactNode }) {
+export function ManualProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
   const pathname = usePathname();
   const manual = useMemo(() => getManualForPathname(pathname), [pathname]);
   const [isOpen, setIsOpen] = useState(false);
@@ -137,13 +111,13 @@ function ManualRuntime({ children }: { children: React.ReactNode }) {
 
     const timer = window.setTimeout(() => {
       const stage = manual.resolveStage ? manual.resolveStage() : null;
-      if (!isManualComplete(manual, stage)) {
+      if (!isManualComplete(userId, manual, stage)) {
         open(stage);
       }
     }, AUTO_OPEN_DELAY_MS);
 
     return () => window.clearTimeout(timer);
-  }, [manual, open]);
+  }, [manual, open, userId]);
 
   // Scroll lock while a tour is open (unchanged from the original behavior).
   useEffect(() => {
@@ -211,28 +185,22 @@ function ManualRuntime({ children }: { children: React.ReactNode }) {
 
   const finishManual = useCallback(() => {
     if (manual) {
-      markManualComplete(manual, activeStage);
+      markManualComplete(userId, manual, activeStage);
     }
 
     setIsOpen(false);
     setCurrentStepIndex(0);
-  }, [activeStage, manual]);
+  }, [activeStage, manual, userId]);
+
+  const skipManual = finishManual;
 
   const nextStep = useCallback(() => {
-    setCurrentStepIndex((stepIndex) => {
-      const nextIndex = stepIndex + 1;
-
-      if (nextIndex >= steps.length) {
-        if (manual) {
-          markManualComplete(manual, activeStage);
-        }
-        setIsOpen(false);
-        return 0;
-      }
-
-      return nextIndex;
-    });
-  }, [activeStage, manual, steps.length]);
+    if (currentStepIndex + 1 >= steps.length) {
+      finishManual();
+      return;
+    }
+    setCurrentStepIndex(currentStepIndex + 1);
+  }, [currentStepIndex, finishManual, steps.length]);
 
   const openManual = useCallback(() => {
     if (!manual) {
@@ -248,18 +216,9 @@ function ManualRuntime({ children }: { children: React.ReactNode }) {
     [open]
   );
 
-  const skipManual = useCallback(() => {
-    if (manual) {
-      markManualComplete(manual, activeStage);
-    }
-
-    setIsOpen(false);
-    setCurrentStepIndex(0);
-  }, [activeStage, manual]);
-
   const isStageComplete = useCallback(
-    (stage: string | null) => (manual ? isManualComplete(manual, stage) : false),
-    [manual]
+    (stage: string | null) => (manual ? isManualComplete(userId, manual, stage) : false),
+    [manual, userId]
   );
 
   const value = useMemo<ManualContextValue>(

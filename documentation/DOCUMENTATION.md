@@ -2497,7 +2497,7 @@ register a config and add stable target attributes.
 ### 24.1 Architecture
 
 ```
-Authenticated layout (ManualProvider, mounted once in src/app/layout.tsx)
+Authenticated layout (ManualProvider, keyed by user ID in src/app/(app)/layout.tsx)
   → ManualButton          floating premium Help button (route-aware label)
   → ManualOverlay         spotlight + coachmark, rendered via createPortal(document.body)
   → getManualForPathname  resolves the current route to a ManualConfig
@@ -2586,9 +2586,17 @@ never issues backend requests.
 
 ### 24.6 Persistence + accessibility
 
-Completion is stored in `localStorage` under
-`sendloom.manual.completed.{id}[.{stage}][.{version}]` — booleans only, no PII,
-metrics, or API data. Manual Help clicks always replay the current guide. The
+Skipping or finishing a guide stores `true` in this browser under
+`sendloom.manual.completed.user:{encodedUserId}:{id}[.{stage}][.{version}]`.
+The authenticated layout supplies the account ID and resets the guide when the
+account changes. Older browser-wide flags have no owner and are ignored, so
+returning users may see an eligible guide once more. If storage is blocked,
+dismissal still works but may not persist across visits.
+
+On an empty workspace, the starter guide opens with **Overview at a glance**.
+A cancelled startup timer can be rescheduled. Opening a guide manually also
+counts toward the one-guide-per-visit limit for automatic launches. Use
+**Help → Quick start** to replay the starter guide at any time. The
 coachmark is a `role="dialog"`; Escape closes it, focus moves into it on open and
 returns to the Help button on close.
 

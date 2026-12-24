@@ -63,7 +63,7 @@ Non-admin users must complete the eligibility gate at `/verify-eligibility` (18+
 - **Analysis** — five reporting pages over user-scoped stored data with 7-day and 30-day presets, prior-period comparisons, per-metric information tooltips, and per-page CSV export.
 - **Discover** — Redis-accelerated, permanent-Postgres-first company + role + location discovery; Apify runs once only after durable knowledge is empty, while private allocations, optional pgvector role intelligence, and email-format inference remain tenant-scoped.
 - **Account and signup security** — email/password signup and account password set/change require a six-digit email OTP; successful password updates rotate the session. Connected-sender removal has server-enforced safety rules.
-- **Guided help** — active dashboard routes have a Help button with a page-specific coachmark tour, plus a "Report issue" dialog that files a privacy-preserving incident report.
+- **Guided help** — active dashboard routes have a Help button with a page-specific coachmark tour, plus a "Report issue" dialog that files a privacy-preserving incident report. Each account has its own tour progress in the current browser. Replay the Overview walkthrough from **Help → Quick start**.
 
 ## Finder and Hunter.io on hold
 

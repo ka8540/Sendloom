@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { isManualComplete, markManualComplete } from "@/components/manual/manualProgress";
+import { workspaceManual } from "@/manuals/workspaceManual";
 import { filterAvailableManualSteps } from "@/components/manual/manualSteps";
 import type { ManualStep } from "@/components/manual/manualTypes";
 
@@ -76,20 +78,40 @@ describe("Tour accessibility (#15, #16)", () => {
 });
 
 describe("Provider persistence + opt-in behavior (#13, #14)", () => {
-  it("persists completion with a stage- and version-scoped localStorage key", () => {
-    expect(PROVIDER_SOURCE).toContain("window.localStorage");
-    expect(PROVIDER_SOURCE).toMatch(/stageSuffix/);
-    expect(PROVIDER_SOURCE).toMatch(/versionSuffix/);
+  it("keeps completed guides separate for two accounts in the same browser", () => {
+    const storage = new Map<string, string>();
+    const legacyKey = `sendloom.manual.completed.workspace.starter.${workspaceManual.version}`;
+    storage.set(legacyKey, "true");
+    vi.stubGlobal("window", {
+      localStorage: { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) }
+    });
+
+    expect(isManualComplete("first", workspaceManual, "starter")).toBe(false);
+    markManualComplete("first", workspaceManual, "starter");
+    expect(isManualComplete("first", workspaceManual, "starter")).toBe(true);
+    expect(isManualComplete("second", workspaceManual, "starter")).toBe(false);
+    expect(isManualComplete("first", workspaceManual, "foundations")).toBe(false);
+    expect(isManualComplete("first", { ...workspaceManual, version: "next" }, "starter")).toBe(false);
+    expect(isManualComplete("first", { ...workspaceManual, id: "other" }, "starter")).toBe(false);
+
+    markManualComplete("second", workspaceManual, "starter");
+    expect(isManualComplete("second", workspaceManual, "starter")).toBe(true);
+    expect(storage.get(legacyKey)).toBe("true");
+    expect([...storage.values()]).toEqual(["true", "true", "true"]);
+  });
+
+  it("allows the guide to open and close when storage is blocked", () => {
+    vi.stubGlobal("window", {
+      get localStorage() { throw new Error("storage blocked"); }
+    });
+    expect(isManualComplete("first", workspaceManual, "starter")).toBe(false);
+    expect(() => markManualComplete("first", workspaceManual, "starter")).not.toThrow();
   });
 
   it("lets a manual opt out of the generic auto-open and exposes stage controls", () => {
     expect(PROVIDER_SOURCE).toContain("manual.autoOpen === false");
     expect(PROVIDER_SOURCE).toContain("openManualStage");
     expect(PROVIDER_SOURCE).toContain("isStageComplete");
-  });
-
-  it("stores only completion booleans (no results/quota/email/token data)", () => {
-    expect(PROVIDER_SOURCE).not.toMatch(/setItem\([^)]*(?:email|token|people|quota|results)/i);
   });
 });
 

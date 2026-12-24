@@ -310,8 +310,9 @@ describe("State-aware auto-open phases (#9, #10)", () => {
     expect(LAUNCHER_SOURCE).toContain("getEligibleOverviewStages(state)");
     expect(LAUNCHER_SOURCE).toMatch(/find\(\(stage\)\s*=>\s*!isStageComplete\(stage\)\)/);
     expect(LAUNCHER_SOURCE).toContain("launchedRef");
-    expect(PROVIDER_SOURCE).toMatch(/skipManual[\s\S]{0,160}markManualComplete/);
-    expect(PROVIDER_SOURCE).toMatch(/versionSuffix/);
+    expect(PROVIDER_SOURCE).toContain("skipManual = finishManual");
+    expect(PROVIDER_SOURCE).toContain("markManualComplete(userId, manual, activeStage)");
+    expect(PROVIDER_SOURCE).toContain("isManualComplete(userId, manual, stage)");
   });
 });
 
