@@ -1068,59 +1068,163 @@
   height: 0.9rem;
 }
 
-/* ===================== Safety =====================
-   Two-column definition list. No cards: these are claims about
-   behaviour, and a border around each would add weight, not meaning. */
+/* ===================== Outreach safeguards ===================== */
 
 .safety {
   padding-block: var(--rhythm);
   border-top: 1px solid var(--line);
+  container-type: inline-size;
 }
 
 .safetyTitle {
-  margin: 0 0 var(--space-8);
-  max-width: 20ch;
-  font-family: var(--font-editorial);
-  font-size: var(--display-sm);
-  font-weight: var(--weight-semibold);
-  line-height: 1.1;
-  letter-spacing: -0.03em;
+  margin: 0 0 3.1cqw;
+  font: var(--weight-semibold) clamp(2rem, 4.75cqw, 3.5rem) / 1.07 var(--font-editorial);
+  letter-spacing: var(--track-display-tight);
+  text-align: center;
+  text-wrap: balance;
 }
 
-/* One shared grid for all six items: two equal columns, three rows.
-   Every row uses the same track definition, so corresponding left/right
-   items share a baseline and row spacing resolves identically. */
 .safetyGrid {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: clamp(3.5rem, 6vw, 6.875rem);
-  row-gap: clamp(2.25rem, 4vw, 3.5rem);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 5.8%;
+}
+
+.safetyTrail {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  color: var(--accent);
+  opacity: 0.61;
+  pointer-events: none;
+}
+
+/* Align the two rows across all three stages even when the copy wraps. */
+.safetyStage {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+}
+
+.safetyArt {
+  position: relative;
+  width: 18cqw;
+  height: 13.3cqw;
+  margin-inline: auto;
+}
+
+.safetyArt img {
+  object-fit: contain;
+  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--accent-strong) 50%, transparent));
+}
+
+.safetyStage h3 {
+  margin: 1.22cqw 0 1.8cqw;
+  font: var(--weight-semibold) clamp(1.3rem, 2.38cqw, 1.75rem) / 1.16 var(--font-editorial);
+  text-align: center;
+  letter-spacing: -0.028em;
+}
+
+.safetyStage dl {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
   margin: 0;
 }
 
-/* Renamed from .safetyItem: that name collides with the command-center
-   mockup's icon list later in this module, and its display:flex overrode
-   this grid — the source of the visible misalignment. */
 .safetyFeature {
-  display: grid;
-  /* Fixed title measure: every label wraps inside the same column width,
-     so every description starts on the same x-axis in both columns. */
-  grid-template-columns: 10rem minmax(0, 1fr);
-  column-gap: clamp(1.75rem, 2.5vw, 2.25rem);
-  align-items: start;
+  position: relative;
+  border-top: 1px solid var(--line);
+  padding: 1.5cqw 0 1.5cqw 2.75cqw;
 }
 
-.safetyTerm {
-  margin: 0;
-  font-weight: var(--weight-semibold);
+.safetyFeature dt {
+  font: var(--weight-semibold) clamp(1rem, 1.55cqw, 1.125rem) / 1.2 var(--font-editorial);
   letter-spacing: var(--track-heading);
 }
 
-.safetyBody {
-  margin: 0;
-  max-width: 44ch;
+.safetyFeature svg {
+  position: absolute;
+  left: 0;
+  width: 1.12em;
+  height: 1.12em;
+  color: var(--accent-strong);
+}
+
+.safetyFeature dd {
+  margin: 0.5cqw 0 0;
   color: var(--muted);
-  line-height: var(--leading-body);
+  font-size: clamp(0.875rem, 1.23cqw, 0.9375rem);
+  line-height: 1.48;
+  text-wrap: pretty;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .safetyArt {
+    transition: transform 320ms cubic-bezier(.25, .65, .3, 1);
+  }
+
+  .safetyStage:hover .safetyArt {
+    transform: translateY(-0.38cqw) rotate(-2deg);
+  }
+}
+
+@media (max-width: 900px) {
+  .safetyTitle {
+    margin-bottom: 1.25rem;
+    text-align: left;
+    font-size: clamp(1.875rem, 8.9cqw, 2.75rem);
+  }
+
+  .safetyGrid {
+    display: block;
+  }
+
+  .safetyTrail {
+    display: none;
+  }
+
+  .safetyStage {
+    grid-template-columns: 28% 1fr;
+    grid-template-rows: auto auto;
+    gap: 0.6rem 3%;
+    padding-block: clamp(1rem, 4.7cqw, 2rem);
+    border-top: 1px solid var(--line);
+  }
+
+  .safetyArt {
+    grid-row: span 2;
+    width: 100%;
+    height: min(24cqw, 8rem);
+  }
+
+  .safetyStage h3 {
+    margin: 0;
+    text-align: left;
+  }
+
+  .safetyStage dl {
+    grid-row: auto;
+    grid-template-rows: auto auto;
+    gap: 0.75rem;
+  }
+
+  .safetyFeature {
+    border: 0;
+    padding: 0 0 0 1.35rem;
+  }
+
+  .safetyFeature svg {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  .safetyFeature dd {
+    margin-top: 0.2rem;
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
 }
 
 /* ===================== Closing CTA =====================
@@ -1203,22 +1307,6 @@
  */
 
 /* ===================== Responsive ===================== */
-
-/* Below desktop the two feature columns no longer leave room for the
-   fixed title measure plus a readable body, so the grid collapses to one
-   column before the inner split gets cramped. */
-@media (max-width: 1023px) {
-  .safetyGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 767px) {
-  .safetyFeature {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 0.625rem;
-  }
-}
 
 /* Hero goes single-column when the split would cramp either side:
    copy first, then the workflow visual at natural width. */

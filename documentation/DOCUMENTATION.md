@@ -1224,7 +1224,7 @@ The landing page is a branded marketing page with:
 - The Data chapter pairs a summary with field mappings, Discover results, or outreach selections. These light and dark previews use fictional contacts and identify inferred email addresses. No Hunter setup or Finder marketing appears.
 - Desktop scrolling advances the three cards in either direction. Smaller screens stack the previews. With reduced motion or JavaScript disabled, visitors can read all three examples without animation.
 - The Sequences chapter (`#workflow`) demonstrates a personalized draft, a Gmail sender, and follow-up timing. Visitors can scroll, choose a step, or play and pause the demo. Preview and Edit draft switch between sample values and template fields. All data is fictional and stays in the browser.
-- Responsible-outreach trust points.
+- **Built for deliberate outreach** groups six safeguards into Before launch, During sending and After sending. The section uses local illustrations in `public/img/outreach/` and stacks on small screens. It renders without JavaScript or scroll triggers.
 - Theme switcher.
 
 History shows multiple landing iterations, including Three.js marketing, later premium landing redesigns, and a major current landing update around "Cold outreach that feels crafted, not sprayed."
