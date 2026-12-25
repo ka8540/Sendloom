@@ -1,4 +1,6 @@
+import { History, MailX, RefreshCw, Reply, ShieldCheck, Timer } from "lucide-react";
 import type { Metadata } from "next";
+import Image from "next/image";
 import { Fragment } from "react";
 import Link from "next/link";
 
@@ -28,7 +30,7 @@ import styles from "@/app/landing.module.css";
  *   1. Layout families do not repeat. Hero (split copy/visual), integration strip
  *      (inline row), chapter 01 (sticky-scroll story), chapter 02 (guided demo),
  *      chapter 03 (full-bleed visual), chapter 04 (video-led split),
- *      safety (two-column list), CTA (panel). Eight distinct compositions.
+ *      safety (illustrated timeline), CTA (panel). Eight distinct compositions.
  *   2. Exactly four chapter labels exist on the page. They are the only
  *      small-caps labels above headlines; the hero deliberately has none.
  */
@@ -112,35 +114,54 @@ const dataStories = [
   }
 ] as const;
 
-/*
- * Safety points. Deliberately not presented as cards: these are claims about
- * how the product behaves, and a bordered box around each one would add
- * visual weight without adding meaning.
- */
-const safetyPoints = [
+const safetyStages = [
   {
-    title: "Paced by default",
-    body: "Sends are spaced across each connected Gmail account to reduce throttling, with daily limits that stop a runaway run."
+    title: "Before launch",
+    image: "/img/outreach/checklist.webp",
+    checks: [
+      {
+        icon: ShieldCheck,
+        title: "Preflight checks",
+        body: "Sendloom checks your list, sender and template before the first email goes out."
+      },
+      {
+        icon: MailX,
+        title: "Hard bounces blocked",
+        body: "Sendloom skips addresses that rejected mail permanently."
+      }
+    ]
   },
   {
-    title: "Checked before launch",
-    body: "The list, sender, and template are validated together before anything leaves the workspace."
+    title: "During sending",
+    image: "/img/outreach/plane.webp",
+    checks: [
+      {
+        icon: Timer,
+        title: "Paced by default",
+        body: "Sendloom spaces out emails and sets a daily limit for each Gmail inbox."
+      },
+      {
+        icon: RefreshCw,
+        title: "Failures stay visible",
+        body: "See which sends failed and whether another attempt is scheduled."
+      }
+    ]
   },
   {
-    title: "Failures stay visible",
-    body: "Failed sends surface with their retry state instead of disappearing into a log nobody reads."
-  },
-  {
-    title: "Bounces handled",
-    body: "Hard bounces are classified and suppressed automatically so the same bad address is not tried twice."
-  },
-  {
-    title: "Replies pause the run",
-    body: "A reply can stop the remaining follow-ups for that recipient, so nobody gets chased after answering."
-  },
-  {
-    title: "Yours to audit",
-    body: "Imports, templates, senders, and runs stay in one place you can inspect at any time."
+    title: "After sending",
+    image: "/img/outreach/mailbox.webp",
+    checks: [
+      {
+        icon: Reply,
+        title: "Replies pause follow-ups",
+        body: "When someone replies, you can stop their remaining follow-ups."
+      },
+      {
+        icon: History,
+        title: "Run history",
+        body: "Review the list, template and sender behind any run in one place."
+      }
+    ]
   }
 ] as const;
 
@@ -296,21 +317,42 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ========================== SAFETY ==========================
-          Two-column definition list. No cards: these are claims, and a
-          border around each would add weight without meaning. */}
-      <section className={styles.safety}>
-        <h2 className={styles.safetyTitle} data-reveal>
-          Built for deliberate outreach.
+      <section className={styles.safety} aria-labelledby="outreach-safeguards">
+        <h2 className={styles.safetyTitle} id="outreach-safeguards">
+          Built for <em className={styles.emphasis}>deliberate</em> outreach.
         </h2>
-        <dl className={styles.safetyGrid}>
-          {safetyPoints.map((point) => (
-            <div key={point.title} className={styles.safetyFeature} data-reveal>
-              <dt className={styles.safetyTerm}>{point.title}</dt>
-              <dd className={styles.safetyBody}>{point.body}</dd>
+        <div className={styles.safetyGrid}>
+          <svg className={styles.safetyTrail} aria-hidden="true" viewBox="0 0 1000 145">
+            <path
+              d="M202 76 C286 140 343 -4 344 53 C345 104 278 60 324 51 S396 69 435 77
+                 M548 61 C612 20 697 37 667 78 S608 34 680 65 S738 78 803 60"
+              stroke="currentColor"
+              strokeDasharray="4 6"
+              strokeLinecap="round"
+              strokeWidth="1.55"
+              fill="none"
+            />
+          </svg>
+          {safetyStages.map((stage) => (
+            <div className={styles.safetyStage} key={stage.title}>
+              <div className={styles.safetyArt}>
+                <Image src={stage.image} alt="" fill unoptimized />
+              </div>
+              <h3>{stage.title}</h3>
+              <dl>
+                {stage.checks.map(({ icon: Icon, title, body }) => (
+                  <div className={styles.safetyFeature} key={title}>
+                    <dt>
+                      <Icon aria-hidden="true" strokeWidth={1.7} />
+                      {title}
+                    </dt>
+                    <dd>{body}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
           ))}
-        </dl>
+        </div>
       </section>
 
       {/* ============================ CTA ============================

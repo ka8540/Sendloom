@@ -363,6 +363,8 @@ In **Workflow**, scroll through **Write**, **Send**, and **Follow up** or choose
 
 The landing page introduces `/product` in a Product chapter after Data, Sequences, and Control. Its **See product tour** CTA opens the public tour in the same tab; the public navbar has no Product link. The teaser uses one muted Sequence preview. The tour shows real Discover, Import, Templates, and Sequences demos served directly from public Cloudflare R2 URLs, with feature videos started by the visitor and signup CTAs pointing to `/signup`. No video files are stored in the repository.
 
+The **Built for deliberate outreach** section explains what Sendloom checks before launch, how it paces messages and handles retries, and what happens after a reply.
+
 Visitors with a valid session are redirected from the landing and auth pages straight to `/workspace`.
 
 ## Important operational behavior
