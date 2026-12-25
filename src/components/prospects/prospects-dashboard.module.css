@@ -295,6 +295,27 @@
   color: #e5484d;
 }
 
+.companySearchMiss {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 1rem 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.companySearchMiss .panelSubtitle {
+  margin: 0.2rem 0 0;
+}
+
+.companySearchNote {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 /* ---- Results-quality summary (detail dashboard) -------------------------- */
 
 .qualityCard {
@@ -3837,6 +3858,15 @@ a.evidenceItem:hover .evidenceSource {
   .companySearchForm {
     grid-template-columns: 1fr;
     align-items: stretch;
+  }
+
+  .companySearchMiss {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 1rem;
+  }
+
+  .companySearchMiss .secondaryButton {
+    grid-column: 1 / -1;
   }
 
   /* The dialog footer stacks: quota line above full-width tap targets. */

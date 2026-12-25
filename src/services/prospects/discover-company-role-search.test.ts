@@ -176,7 +176,7 @@ describe("Search this company — duplicate resolution (canonical role+location)
     expect(action).toEqual({ kind: "reuse-draft", searchId: "s_no_results" });
   });
 
-  it("an identical FAILED search points at the existing retry flow (#9)", () => {
+  it("an identical FAILED search suggests a different search without creating a duplicate (#9)", () => {
     const action = resolveCompanyRoleSearchAction({
       jobTitle: "Software Engineer",
       location: "United States",

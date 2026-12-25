@@ -655,20 +655,39 @@ export function mergeDiscoverLiveStatesIntoGroups(
 // Grouped Search History (one entry per company).
 // ---------------------------------------------------------------------------
 
-/**
- * Derived status for a consolidated company entry, from its child search
- * statuses. Documented priority:
- *   1. Processing — any child is still running.
- *   2. Needs attention — a child failed while another is usable/pending (the
- *      group is NOT marked failed because one role search failed).
- *   3. Ready — at least one child is ready, none running or failed.
- *   4. Failed — every (non-canceled) child failed.
- *   5. No results — no child found people, but none failed either.
- *   6. Draft, then Canceled.
- *
- * Callers should pass shared DISPLAY statuses so active expansion work and
- * legacy zero-result READY rows are represented consistently.
- */
+export const COMPANY_SEARCH_MISS_TITLE = "Can’t find people";
+export const COMPANY_SEARCH_MISS_HINT = "Try a different job title or location.";
+
+type CompanyAttempt = Parameters<typeof deriveDiscoverSearchUiState>[0] & {
+  createdAt?: string;
+  completedAt?: string | null;
+};
+
+/** A company can have saved people even when its most recent search found none.
+ * Use completion time because a retry can reuse an older search record. */
+export function latestCompanySearchMiss<T extends CompanyAttempt>(searches: readonly T[]): T | null {
+  let latest: T | null = null;
+  let latestTime = -Infinity;
+  for (const search of searches) {
+    const { displayStatus } = deriveDiscoverSearchUiState(search);
+    if (displayStatus === "PROCESSING") return null;
+    if (displayStatus === "DRAFT" || displayStatus === "CANCELED") continue;
+    const time = Date.parse(search.completedAt ?? search.createdAt ?? "") || 0;
+    if (time > latestTime) {
+      latest = search;
+      latestTime = time;
+    }
+  }
+  return latest && (latest.status === "FAILED" || isNoResultsSearch(latest)) ? latest : null;
+}
+
+const companyMissBadge: Badge = {
+  label: COMPANY_SEARCH_MISS_TITLE,
+  tone: "muted",
+  hint: COMPANY_SEARCH_MISS_HINT
+};
+
+/** Active work takes priority. A failed role never invalidates previously saved people. */
 export function groupStatusBadge(statuses: DiscoverDisplayStatus[]): Badge {
   const active = statuses.filter((status) => status !== "CANCELED");
   const considered = active.length > 0 ? active : statuses;
@@ -683,7 +702,7 @@ export function groupStatusBadge(statuses: DiscoverDisplayStatus[]): Badge {
     return statusBadge("FAILED");
   }
   if (failedCount > 0) {
-    return { label: "Needs attention", tone: "warning", hint: "One of this company's searches failed. Open it to retry." };
+    return companyMissBadge;
   }
   if (considered.some((status) => status === "READY")) {
     return statusBadge("READY");
@@ -698,10 +717,12 @@ export function groupStatusBadge(statuses: DiscoverDisplayStatus[]): Badge {
 }
 
 /** Search History's grouped row badge, derived from the same per-search state as detail. */
-export function discoverGroupStatusBadge(
-  searches: Array<Parameters<typeof deriveDiscoverSearchUiState>[0]>
-): Badge {
-  return groupStatusBadge(searches.map((search) => deriveDiscoverSearchUiState(search).displayStatus));
+export function discoverGroupStatusBadge(searches: readonly CompanyAttempt[]): Badge {
+  const statuses = searches.map((search) => deriveDiscoverSearchUiState(search).displayStatus);
+  if (statuses.includes("READY") && !statuses.includes("PROCESSING")) {
+    return latestCompanySearchMiss(searches) ? companyMissBadge : statusBadge("READY");
+  }
+  return groupStatusBadge(statuses);
 }
 
 /**
@@ -709,7 +730,7 @@ export function discoverGroupStatusBadge(
  * page renders the whole company from any ready child), else the newest child
  * that still needs the user (draft/processing/failed), else the newest overall.
  */
-export function resolveGroupOpenTarget<T extends { id: string; status: ProspectSearchStatus; createdAt: string }>(
+export function resolveGroupOpenTarget<T extends { id: string; status: ProspectSearchStatus; createdAt: string; peopleCount?: number }>(
   searches: T[]
 ): T | null {
   if (searches.length === 0) {
@@ -719,7 +740,7 @@ export function resolveGroupOpenTarget<T extends { id: string; status: ProspectS
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() || (a.id < b.id ? 1 : -1)
   );
   return (
-    newestFirst.find((search) => search.status === "READY") ??
+    newestFirst.find((search) => search.status === "READY" && search.peopleCount !== 0) ??
     newestFirst.find((search) => search.status !== "CANCELED") ??
     newestFirst[0]
   );

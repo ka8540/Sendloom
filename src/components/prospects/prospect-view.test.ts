@@ -49,6 +49,7 @@ import {
   formatGroupCountLabel,
   formatPeopleRemainingLine,
   groupStatusBadge,
+  latestCompanySearchMiss,
   groupedRoleLabels,
   resolveAddMoreTarget,
   resolveGroupOpenTarget,
@@ -1469,10 +1470,10 @@ describe("grouped Search History helpers", () => {
     expect(groupStatusBadge(["FAILED", "INFERRING_EMAIL_PATTERN"]).label).toBe("Processing");
   });
 
-  it("derives Needs attention when one role search failed while another is usable (#26)", () => {
+  it("describes a missed role without a warning when another role is usable (#26)", () => {
     const badge = groupStatusBadge(["READY", "FAILED"]);
-    expect(badge.label).toBe("Needs attention");
-    expect(badge.tone).toBe("warning");
+    expect(badge.label).toBe("Can’t find people");
+    expect(badge.tone).toBe("muted");
   });
 
   it("derives Ready when at least one child is ready and none failed or run (#26)", () => {
@@ -1495,8 +1496,37 @@ describe("grouped Search History helpers", () => {
     // A sibling with people still wins; a running sibling still reads Processing.
     expect(groupStatusBadge(["NO_RESULTS", "READY"]).label).toBe("Ready");
     expect(groupStatusBadge(["NO_RESULTS", "SEARCHING_PEOPLE"]).label).toBe("Processing");
-    // A failed sibling next to a no-result one still needs attention.
-    expect(groupStatusBadge(["NO_RESULTS", "FAILED"]).label).toBe("Needs attention");
+    expect(groupStatusBadge(["NO_RESULTS", "FAILED"]).label).toBe("Can’t find people");
+  });
+
+  it.each(["FAILED", "NO_RESULTS", "READY"] as const)("shows the latest %s attempt with no people alongside saved results", (status) => {
+    const saved = search({ id: "saved", peopleCount: 37 });
+    const role = search({
+      id: "recruiter", status, peopleCount: 0, requestedTitles: ["Recruiter"],
+      createdAt: "2026-06-19T00:00:00Z", completedAt: "2026-06-19T00:01:00Z"
+    });
+    for (const rows of [[saved, role], [role, saved]]) {
+      expect(latestCompanySearchMiss(rows)).toBe(role);
+      expect(discoverGroupStatusBadge(rows)).toMatchObject({ label: "Can’t find people", tone: "muted" });
+      expect(resolveGroupOpenTarget(rows)).toBe(saved);
+      expect(groupedRoleLabels(rows)).toEqual(["Software Engineer"]);
+    }
+  });
+
+  it("clears old feedback for a more recent success even if a retry reused an older row", () => {
+    const failed = search({ id: "failed", status: "FAILED", peopleCount: 0 });
+    const retried = search({ id: "retried", createdAt: "2026-06-10T00:00:00Z", completedAt: "2026-06-20T00:00:00Z" });
+    expect(latestCompanySearchMiss([failed, retried])).toBeNull();
+    expect(discoverGroupStatusBadge([failed, retried]).label).toBe("Ready");
+  });
+
+  it("does not hide a failed attempt behind a draft or cancellation, or show one while searching", () => {
+    const failed = search({ id: "failed", status: "FAILED", peopleCount: 0 });
+    const attempts = [search({ status: "CANCELED" }), failed, search({ status: "DRAFT" })];
+    expect(latestCompanySearchMiss(attempts)).toBe(failed);
+    const running = [...attempts, search({ status: "SEARCHING_PEOPLE" })];
+    expect(latestCompanySearchMiss(running)).toBeNull();
+    expect(discoverGroupStatusBadge(running).label).toBe("Processing");
   });
 
   it("opens the newest READY child, else the newest actionable child (#28)", () => {
