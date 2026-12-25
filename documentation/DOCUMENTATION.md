@@ -201,6 +201,10 @@ flowchart TD
 
 Six items appear in the operator product nav (Overview, Discover, Imports, Templates, Sequences, Analysis). Account sits in the sidebar footer as a utility item rather than in the product nav. Admin accounts see the admin nav instead of the operator nav. Public and legal pages are outside the shell and carry the marketing navigation. The retained `/finder` URL redirects to `/prospects` and is not a navigation destination.
 
+### Sendloom logo
+
+The Lift envelope and arrow share one SVG in `src/components/sendloom-logo.tsx`. Use `SendloomLogo` for inline copies so each instance has unique gradient IDs. The Apple touch icon renders the same artwork at 180px. The web manifest references the SVG and 192px and 512px PNGs. System notices, policy notices and product updates also load `/icon-192.png`, so keep that public URL stable when [regenerating the icons](../README.md#brand-icons).
+
 ### Public Product Tour
 
 The landing page's numbered story runs Data → Sequences → Control → Product. The Product chapter appears immediately after Control and before the Safety/final-CTA content. It uses the existing chapter typography, primary button, theme tokens, and `LandingMotion` scroll reveals. Its **See product tour** link navigates to `/product`; the public navbar itself has no Product link. The chapter shows only one Sequence preview, not the full four-video tour. `src/components/landing-product-preview.tsx` keeps this muted, inline, looping video paused outside the viewport, supplies a play/pause button, and avoids automatic playback when reduced motion is preferred.

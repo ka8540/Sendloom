@@ -896,6 +896,10 @@ npm run prisma:migrate
 npm run dev
 ```
 
+### Brand icons
+
+After editing the Lift mark in `src/components/sendloom-logo.tsx`, run `node --import tsx scripts/generate-brand-icons.ts` from the repository root. Commit the regenerated SVG, favicon and PNG files with the component. The Apple touch icon renders the mark directly.
+
 ### Extra processes
 
 ```bash
