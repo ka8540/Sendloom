@@ -27,8 +27,7 @@ export const MAX_COMPANY_ROLE_LOCATION_LENGTH = 200;
 export const COMPANY_ROLE_SEARCH_MESSAGES = {
   duplicateReady: "This role and location already exist. Use Add 10 more to extend this group.",
   duplicateRunning: "This role and location search is already running. It will appear here when it finishes.",
-  duplicateFailed:
-    "A previous search for this role and location failed. Retry that search instead of starting a new one.",
+  duplicateFailed: "Can’t find people. Try a different job title or location.",
   emptyRole: "Enter a job title to search.",
   roleTooLong: `Job titles must be at most ${MAX_COMPANY_ROLE_LENGTH} characters.`,
   locationTooLong: `Locations must be at most ${MAX_COMPANY_ROLE_LOCATION_LENGTH} characters.`
@@ -132,7 +131,7 @@ const RUNNING_STATUSES = new Set([
  *                idempotent: the replay finds the row the first call created);
  *   NO_RESULTS → silently reuse that search — re-processing it is the
  *                "Search this company again" retry;
- *   FAILED     → direct them to the existing retry flow for that search.
+ *   FAILED     → suggest changing the search without creating a duplicate.
  * CANCELED siblings never block — the user abandoned them.
  */
 export function resolveCompanyRoleSearchAction(input: {

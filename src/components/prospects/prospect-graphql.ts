@@ -224,6 +224,7 @@ export type CompanySearchNode = {
   positionCategories: PositionCategory[];
   peopleCount: number;
   createdAt: string;
+  completedAt: string | null;
   latestExpansion?: DiscoverSearchExpansion | null;
 };
 
@@ -592,6 +593,7 @@ export const COMPANY_DETAIL_QUERY = /* GraphQL */ `
         positionCategories
         peopleCount
         createdAt
+        completedAt
         latestExpansion {
           id searchId status requestedCount addedCount totalPeopleCount quotaRemaining exhausted message createdAt updatedAt
         }
@@ -790,6 +792,7 @@ export const REFRESH_COMPANY_EMAIL_FORMAT_MUTATION = /* GraphQL */ `
         positionCategories
         peopleCount
         createdAt
+        completedAt
       }
     }
   }
@@ -854,6 +857,7 @@ export const DISCOVER_COMPANY_EMAIL_FORMAT_MUTATION = /* GraphQL */ `
         positionCategories
         peopleCount
         createdAt
+        completedAt
       }
     }
   }
@@ -930,6 +934,7 @@ export const SET_COMPANY_EMAIL_INFERENCE_OVERRIDE_MUTATION = /* GraphQL */ `
         positionCategories
         peopleCount
         createdAt
+        completedAt
       }
     }
   }

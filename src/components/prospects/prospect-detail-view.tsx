@@ -35,6 +35,7 @@ import {
   MapPin,
   Pencil,
   Search,
+  SearchX,
   Sparkles,
   Trash2,
   UserPlus,
@@ -71,6 +72,7 @@ import {
   buildPeopleVariables,
   prospectGraphql,
   type CompanyDetail,
+  type CompanySearchNode,
   type ConfidenceLevel,
   type Connection,
   type DiscoverQuota,
@@ -109,6 +111,7 @@ import {
   COMPANY_SEARCH_LOADING_LABEL,
   COMPANY_SEARCH_LOCATION_LABEL,
   COMPANY_SEARCH_LOCATION_PLACEHOLDER,
+  COMPANY_SEARCH_MISS_TITLE,
   COMPANY_SEARCH_ROLE_LABEL,
   COMPANY_SEARCH_ROLE_PLACEHOLDER,
   COMPANY_SEARCH_SUBTITLE,
@@ -140,6 +143,7 @@ import {
   confidenceBadge,
   deriveDiscoverSearchUiState,
   discoverSearchStatusBadge,
+  groupStatusBadge,
   isNoResultsSearch,
   isActiveDiscoverExpansion,
   isActivelyProcessing,
@@ -158,6 +162,7 @@ import {
   getPageSelectionState,
   getProspectSelectionCount,
   groupedRoleLabels,
+  latestCompanySearchMiss,
   isEmailCopyable,
   isProcessQuotaBlocked,
   isProspectSelected,
@@ -183,6 +188,7 @@ import {
 } from "@/components/prospects/prospect-view";
 import {
   resolveCompanyRoleSearchAction,
+  COMPANY_ROLE_SEARCH_MESSAGES,
   validateCompanyRoleSearchInput
 } from "@/services/prospects/discover-company-role-search";
 import {
@@ -1034,6 +1040,7 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
   // closing hands focus back to the header trigger so keyboard users are never
   // dropped when the panel unmounts.
   const handleToggleCompanySearch = useCallback(() => {
+    setCompanySearchNotice(null);
     setCompanySearchOpen((open) => !open);
   }, []);
 
@@ -1126,6 +1133,10 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
     }
     const created = result.data.searchCompanyRole;
     if (isActivelyProcessing(created.status)) {
+      // A repeat search can reuse the same ID and finish with the same outcome.
+      for (const key of completedLiveRefreshes.current) {
+        if (key.startsWith(`search:${created.id}:`)) completedLiveRefreshes.current.delete(key);
+      }
       setPendingSearchIds((current) => (current.includes(created.id) ? current : [...current, created.id]));
       setCompanySearchOpen(false);
       setCompanyRoleTitle("");
@@ -1135,8 +1146,8 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
     }
     setCompanySearching(false);
     if (created.status === "FAILED") {
-      setCompanySearchNotice({ tone: "error", message: formatSearchError(created).message });
-      await loadDetail({ category: activeCategory, location: activeLocation, search: peopleQuery });
+      setCompanySearchNotice({ tone: "info", message: COMPANY_ROLE_SEARCH_MESSAGES.duplicateFailed });
+      await loadCompany(company.id);
       return;
     }
     if (isNoResultsSearch(created)) {
@@ -1148,7 +1159,7 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
         tone: "info",
         message: companySearchNoResultsMessage(validated.jobTitle, validated.location)
       });
-      await loadDetail({ category: activeCategory, location: activeLocation, search: peopleQuery });
+      await loadCompany(company.id);
       return;
     }
     // Success: the new role/location group now belongs to this company page.
@@ -1167,6 +1178,7 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
     companyRoleTitle,
     companySearching,
     hasActiveSearch,
+    loadCompany,
     loadDetail,
     loadQuota,
     peopleQuery
@@ -1605,6 +1617,10 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
         : "Any role";
   const locationLabel = search.requestedLocations[0] ? titleCaseLabel(search.requestedLocations[0]) : "Any location";
   const headerPeopleCount = company?.peopleCount ?? search.peopleCount;
+  const missedSearch = selectedView === "ready" && !hasActiveSearch
+    ? latestCompanySearchMiss(company?.searches ?? [])
+    : null;
+  const headerBadge = hasActiveSearch || activeExpansion ? groupStatusBadge(["PROCESSING"]) : discoverSearchStatusBadge(search);
   const detailStage = resolveDetailStage(search);
 
   return (
@@ -1627,8 +1643,8 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
               {roleLabel} · {locationLabel}
             </p>
             <div className={styles.detailHeaderMeta}>
-              {/* Shared status includes both the base search and Add More. */}
-              <BadgePill badge={discoverSearchStatusBadge(search)} />
+              {/* A missed role has its own card. Don't label the older saved search Ready above it. */}
+              {!missedSearch && <BadgePill badge={headerBadge} />}
               <span className={styles.detailHeaderMetaItem}>
                 <Users aria-hidden="true" /> {headerPeopleCount} {headerPeopleCount === 1 ? "person" : "people"}
               </span>
@@ -1767,19 +1783,29 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
               notice={companySearchNotice}
               onJobTitleChange={(value) => {
                 setCompanyRoleTitle(value);
-                if (companySearchNotice?.field === "ROLE") {
+                if (companySearchNotice && companySearchNotice.field !== "LOCATION") {
                   setCompanySearchNotice(null);
                 }
               }}
               onLocationChange={(value) => {
                 setCompanyRoleLocation(value);
-                if (companySearchNotice?.field === "LOCATION") {
+                if (companySearchNotice && companySearchNotice.field !== "ROLE") {
                   setCompanySearchNotice(null);
                 }
               }}
-              onDismissNotice={() => setCompanySearchNotice(null)}
               onSubmit={handleSearchCompany}
               onClose={handleCloseCompanySearch}
+            />
+          )}
+
+          {missedSearch && (
+            <CompanySearchMissCard
+              attempt={missedSearch}
+              onSearch={() => {
+                setCompanyRoleTitle(missedSearch.requestedTitles[0] ?? "");
+                setCompanyRoleLocation(missedSearch.requestedLocations[0] ?? "");
+                handleToggleCompanySearch();
+              }}
             />
           )}
 
@@ -2665,6 +2691,32 @@ function EvidenceItem({ label, sourceName, sourceUrl }: { label: string; sourceN
   );
 }
 
+export function CompanySearchMissCard({
+  attempt,
+  onSearch
+}: {
+  attempt: Pick<CompanySearchNode, "requestedTitles" | "requestedLocations">;
+  onSearch: () => void;
+}) {
+  const role = attempt.requestedTitles.map(titleCaseLabel).join(", ") || "Any role";
+  const location = attempt.requestedLocations.map(titleCaseLabel).join(", ") || "Any location";
+
+  return (
+    <section className={`card ${styles.companySearchMiss}`} aria-label="Latest search">
+      <span className={styles.companySearchIconTile} aria-hidden="true">
+        <SearchX />
+      </span>
+      <div role="status" aria-atomic="true">
+        <h2 className={styles.panelTitle}>{COMPANY_SEARCH_MISS_TITLE}</h2>
+        <p className={styles.panelSubtitle}>{role} · {location}</p>
+      </div>
+      <button type="button" className={styles.secondaryButton} onClick={onSearch}>
+        Try another search
+      </button>
+    </section>
+  );
+}
+
 /**
  * "Search this company" dialog: compact same-company search — a new role
  * and/or location for the company already on this page, without going back to
@@ -2672,7 +2724,7 @@ function EvidenceItem({ label, sourceName, sourceUrl }: { label: string; sourceN
  * MODAL CARD (the page's shared modalOverlay pattern, styled after the
  * confirm-dialog card) — never an always-visible full-width section. Escape,
  * the close X, and Cancel all collapse it. Duplicate role+location submits are
- * answered inline (pre-check + server 409) and pointed at "Add 10 more".
+ * answered inline. Only an existing group with people points to "Add 10 more".
  */
 function SearchCompanyCard({
   panelId,
@@ -2684,7 +2736,6 @@ function SearchCompanyCard({
   notice,
   onJobTitleChange,
   onLocationChange,
-  onDismissNotice,
   onSubmit,
   onClose
 }: {
@@ -2697,7 +2748,6 @@ function SearchCompanyCard({
   notice: CompanySearchNotice | null;
   onJobTitleChange: (value: string) => void;
   onLocationChange: (value: string) => void;
-  onDismissNotice: () => void;
   onSubmit: () => void;
   onClose: () => void;
 }) {
@@ -2800,16 +2850,14 @@ function SearchCompanyCard({
           </div>
         </form>
         {notice && !notice.field && (
-          <div
-            className={`${styles.inlineAlert} ${notice.tone === "error" ? styles.inlineAlertError : ""}`}
+          <p
+            className={notice.tone === "error" ? styles.errorText : styles.companySearchNote}
             role={notice.tone === "error" ? "alert" : "status"}
           >
-            <AlertCircle aria-hidden="true" />
-            <span>{notice.message}</span>
-            <CircularCloseButton compact label="Dismiss" onClick={onDismissNotice} />
-          </div>
+            {notice.message}
+          </p>
         )}
-        <p className={styles.fieldHint}>{COMPANY_SEARCH_HELPER}</p>
+        {!notice && <p className={styles.fieldHint}>{COMPANY_SEARCH_HELPER}</p>}
         <div className={styles.companySearchFooter}>
           <QuotaIndicator quota={quota} />
           <div className={styles.companySearchFooterActions}>

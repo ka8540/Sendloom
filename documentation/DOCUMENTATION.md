@@ -2456,11 +2456,15 @@ language.
   unavailable it explains the three options. All three paths regenerate existing
   people emails as inferred, never `VERIFIED`. Rate-limit and not-configured
   errors surface as safe messages.
-- **Search this company** — a header-triggered disclosure, closed by default, that
-  runs the same resolved company again with a new role and location. Role and
-  location are pill-select filters. A duplicate role + location combination is
-  rejected by a resolver shared between the server mutation and the client
-  pre-check, so both sides return identical copy.
+- **Search this company** opens a dialog for a job title and location. When a
+  company has saved people and the latest search fails or finds nobody, Search
+  History shows **Can’t find people**. The company page names the affected role
+  and location above the saved results. **Try another search** reopens the
+  fields for editing. A later success clears the message. Running searches show
+  **Processing** until they finish.
+- Matching a previously failed search shows a short suggestion to change the
+  title or location. The client and server still block duplicate requests before
+  spending quota. A completed search with no matches can be run again.
 - **Add 10 more** extends one role group in place; when several groups exist the
   user chooses which one to extend.
 - Role-group filters over the People table. Groups are keyed by a canonical

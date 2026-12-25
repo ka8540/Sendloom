@@ -7,7 +7,11 @@
 
 import { readFileSync } from "node:fs";
 
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+
+import { CompanySearchMissCard } from "./prospect-detail-view";
 
 import {
   COMPANY_ROLE_SEARCH_MESSAGES
@@ -70,6 +74,25 @@ describe("Search this company section (detail page) (#16-#18)", () => {
     // background work runs, so locate the close after the no-results branch.
     const noResultsAt = DETAIL_SOURCE.indexOf("if (isNoResultsSearch(created))");
     expect(noResultsAt).toBeLessThan(DETAIL_SOURCE.indexOf("setCompanySearchOpen(false)", noResultsAt));
+  });
+
+  it("names the attempted role and location above the saved results and offers another search", () => {
+    const html = renderToStaticMarkup(createElement(CompanySearchMissCard, {
+      attempt: { requestedTitles: ["Recruiter"], requestedLocations: ["United States"] },
+      onSearch: () => {}
+    }));
+    expect(html).toContain("Can’t find people");
+    expect(html).toContain("Recruiter · United States");
+    expect(html).toContain("Try another search");
+    expect(html).toContain('role="status"');
+    expect(DETAIL_SOURCE.indexOf("<CompanySearchMissCard")).toBeLessThan(DETAIL_SOURCE.indexOf("<ResultsQualityCard"));
+  });
+
+  it("gives a short alternative for a failed duplicate without the old alert banner", () => {
+    expect(COMPANY_ROLE_SEARCH_MESSAGES.duplicateFailed).toBe("Can’t find people. Try a different job title or location.");
+    const dialog = DETAIL_SOURCE.slice(DETAIL_SOURCE.indexOf("function SearchCompanyCard"), DETAIL_SOURCE.indexOf("function StatusCard"));
+    expect(dialog).toContain("styles.companySearchNote");
+    expect(dialog).not.toContain("styles.inlineAlert");
   });
 
   it("pre-checks duplicates client-side with the SAME shared resolver the server uses (#19)", () => {
