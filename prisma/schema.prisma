@@ -662,6 +662,7 @@ model CampaignRun {
   updatedAt              DateTime       @updatedAt
   campaign               Campaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   recipientJobs          RecipientJob[]
+  followUp               SequenceFollowUp?
 
   @@index([campaignId, status])
   @@index([status, executionSlotClaimedAt])
@@ -689,6 +690,8 @@ model RecipientJob {
   updatedAt         DateTime           @updatedAt
   campaignRun       CampaignRun        @relation(fields: [campaignRunId], references: [id], onDelete: Cascade)
   inboundReplies    InboundReply[]
+  followUpHtml      String?
+  followUpDelivery  FollowUpDelivery?
 
   @@index([campaignRunId, status])
   @@index([recipientEmail])
@@ -1372,4 +1375,46 @@ model ProspectRoleSemantic {
   @@unique([normalizedTitle, embeddingModel, embeddingDimensions, semanticVersion])
   @@index([category, specialty])
   @@index([embeddingModel, embeddingDimensions, semanticVersion])
+}
+
+// A single, immutable reply to the confirmed audience of one run.
+model SequenceFollowUp {
+  runId           String             @id
+  run             CampaignRun        @relation(fields: [runId], references: [id], onDelete: Cascade)
+  senderProfileId String
+  userId          String
+  body            String
+  scheduledFor    DateTime
+  createdAt       DateTime           @default(now())
+  templateName    String?
+  delayMinutes    Int?
+  deliveries      FollowUpDelivery[]
+}
+
+enum FollowUpStatus {
+  PENDING
+  SUBMITTING
+  SENT
+  SKIPPED
+  FAILED
+  UNCONFIRMED
+  CANCELLED
+}
+
+model FollowUpDelivery {
+  recipientJobId    String           @id
+  original          RecipientJob     @relation(fields: [recipientJobId], references: [id], onDelete: Cascade)
+  runId             String
+  followUp          SequenceFollowUp @relation(fields: [runId], references: [runId], onDelete: Cascade)
+  originalMessageId String
+  email             String
+  status            FollowUpStatus   @default(PENDING)
+  dueAt             DateTime
+  attemptId         String?          @unique
+  messageId         String?
+  reason            String?
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([runId, email])
+  @@index([status, dueAt])
 }

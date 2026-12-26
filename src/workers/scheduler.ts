@@ -1,3 +1,4 @@
+import { processDueFollowUps } from "@/services/follow-up-delivery";
 import { processPendingCampaignWork } from "@/services/campaigns";
 import { syncConnectedSenderReplies } from "@/services/replies";
 import { runAutomaticSequenceBounceChecks } from "@/services/sequence-bounce-monitor";
@@ -28,6 +29,11 @@ async function tick() {
       await runAutomaticSequenceBounceChecks();
     } catch (error) {
       console.error("[scheduler] Automatic sequence bounce monitoring failed.", error);
+    }
+    try {
+      await processDueFollowUps();
+    } catch {
+      console.error("[scheduler] Follow-up processing was interrupted.");
     }
   } finally {
     ticking = false;

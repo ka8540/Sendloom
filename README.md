@@ -388,6 +388,17 @@ Sendloom records a **confirmed send** — Gmail accepted the message — in the 
 - `/api/send-window` includes each sender's window and an informational aggregate whose limit and remaining capacity are the sums of independent sender budgets.
 - `SendLedger` separately records Gmail-accepted messages for Sent and Analysis metrics. The deployment migration backfills accepted submissions with reliable original times; run `npx tsx scripts/reconcile-gmail-submissions.ts` for a dry-run report of older proven rejections, then `--apply` after review. No production database is contacted by this repository change.
 
+### Threaded sequence follow-ups
+
+In **Create a sequence → Message**, choose an optional **Follow-up template** from your saved templates. Under **Timing**, switch the follow-up on or off and drag the slider to choose minutes, hours or days. Review shows the template and delay. The original email keeps its own schedule.
+
+- The delay starts separately for each confirmed original send. A failed run can still have successful recipients. Paused sequences cannot send follow-ups.
+- Sendloom checks for replies and delivery problems before replying in the same Gmail conversation. Connect Gmail with read and send access. A missing contact field can skip that recipient's follow-up.
+- The compact card under **Recent recipient activity** shows a two-line excerpt and delivery counts. Closing the tab does not stop delivery.
+- The slider starts at one minute. Gmail pacing and daily limits can delay delivery. Set `FOLLOW_UP_MIN_DELAY_MINUTES` to enforce a longer minimum on new plans.
+
+**Preview sends real email.** Test with addresses you control. Preview and production use the Vercel queue trigger in `vercel.json`. Keep the authenticated campaign cron or `npm run scheduler` running as a fallback for each database. See the [delivery and rollout notes](documentation/DOCUMENTATION.md#threaded-follow-ups).
+
 ### Gmail per-minute pacing
 
 - `GMAIL_SENDS_PER_MINUTE` (default **3**) per connected sender, enforced by an atomic Redis per-minute window.
@@ -517,6 +528,7 @@ All operator endpoints require an authenticated, eligible, unrestricted session;
 
 - `POST /api/campaigns`, `PATCH /api/campaigns/[id]`, `DELETE /api/campaigns/[id]`
 - `POST /api/campaigns/[id]/validate`, `/launch`, `/wait-for-slot`, `/pause`, `/resume`, `/retry-failed`
+- `GET` / `POST` / `DELETE` on `/api/campaigns/[id]/follow-up` for preview, scheduling, status and cancellation
 - `POST /api/campaigns/[id]/sync-bounces` — manual delivery-status check (6/min per user)
 - `GET /api/campaigns/[id]/status`, `GET /api/campaigns/[id]/recipient-activity`
 - `GET /api/campaigns/[id]/attachments/[attachmentIndex]`
@@ -535,7 +547,7 @@ All operator endpoints require an authenticated, eligible, unrestricted session;
 ### Delivery health, background, and webhooks
 
 - `POST /api/senders/[id]/sync-bounces`
-- `GET`/`POST /api/cron/campaigns` — send work, reply sync, watch renewal, bounce sync, disposition repair, automatic bounce monitoring
+- `GET`/`POST /api/cron/campaigns` — send work, threaded follow-ups, reply sync, watch renewal, bounce sync, disposition repair, automatic bounce monitoring
 - `GET`/`POST /api/cron/legal-policy-notices` — protected legal-version detection and resumable account-notice delivery
 - `GET`/`POST /api/cron/system-notices` — protected, production-gated operational notice delivery
 - `POST /api/webhooks/gmail-pubsub`, `POST /api/webhooks/resend`
@@ -927,7 +939,7 @@ npm run typecheck
 ### Notes
 
 - The app processes campaign work inline during launches and status refreshes, so local development works without a separate worker.
-- `/api/cron/campaigns` advances pending campaign work, syncs replies, renews Gmail watches, and runs automatic bounce monitoring.
+- `/api/cron/campaigns` advances pending campaigns and follow-ups, syncs replies, renews Gmail watches, and runs automatic bounce monitoring.
 - Uploads default to the local `uploads/` directory with `OBJECT_STORAGE_MODE=local`. Production should use `r2`.
 - Vitest covers pure library logic, service behavior, and source assertions that pin UI structure; some tests deliberately assert on component source text rather than rendering.
 

@@ -278,3 +278,63 @@ describe("gmail provider", () => {
     global.fetch = originalFetch;
   });
 });
+
+describe("Gmail threaded follow-ups", () => {
+  const args = {
+    from: "sender@example.com", to: "person@example.com", subject: "Meeting next week",
+    html: "<p>Following up</p>", sender: { fromEmail: "sender@example.com", oauthRefreshToken: "test" },
+    reply: { messageId: "original" }, onSubmissionStart: vi.fn()
+  };
+  const original = {
+    id: "original", threadId: "thread", labelIds: ["SENT"], payload: { headers: [
+      { name: "From", value: "Me <sender@example.com>" }, { name: "To", value: args.to },
+      { name: "Message-ID", value: "<original@example.com>" }
+    ] }
+  };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    refreshGoogleAccessTokenMock.mockResolvedValue({ access_token: "access", expires_in: 3600, token_type: "Bearer" });
+  });
+
+  it("resolves a legacy original and sends one reply with matching subject and both RFC headers", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(original))
+      .mockResolvedValueOnce(Response.json({ id: "thread", messages: [original] }))
+      .mockResolvedValueOnce(Response.json({ id: "reply", threadId: "thread" }));
+    const response = await sendEmail(args);
+    expect(response.data.threadId).toBe("thread");
+    const calls = vi.mocked(fetch).mock.calls;
+    expect(String(calls[0][0])).toContain("/messages/original?");
+    expect(String(calls[1][0])).toContain("/threads/thread?");
+    expect(calls[1][1]?.cache).toBe("no-store");
+    const payload = JSON.parse(String(calls[2][1]?.body));
+    expect(payload.threadId).toBe("thread");
+    const mime = Buffer.from(payload.raw, "base64url").toString("utf8");
+    expect(mime).toContain("Subject: Meeting next week");
+    expect(mime).toContain("In-Reply-To: <original@example.com>");
+    expect(mime).toContain("References: <original@example.com>");
+    expect(mime).toContain("To: person@example.com");
+    expect(args.onSubmissionStart).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["reply", [original, { id: "archived" }]],
+    ["delivery notification", [original, { id: "mailer-daemon" }]],
+    ["missing message", []],
+    ["different sender or recipient", [{ ...original, payload: { headers: original.payload.headers.slice(1) } }]],
+    ["unverified RFC parent", [{ ...original, payload: { headers: original.payload.headers.slice(0, 2) } }]],
+    ["wrong original", [{ ...original, id: "other" }]],
+    ["trash", [{ ...original, labelIds: ["SENT", "TRASH"] }]]
+  ])("never posts when thread has %s", async (_, messages) => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ id: "thread", messages }));
+    await expect(sendEmail({ ...args, reply: { ...args.reply, threadId: "thread" } })).rejects.toThrow();
+    expect(args.onSubmissionStart).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not fall back to a new message when mailbox reads fail", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 403 }));
+    await expect(sendEmail(args)).rejects.toThrow();
+    expect(args.onSubmissionStart).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+});

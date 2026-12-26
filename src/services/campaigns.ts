@@ -1,3 +1,5 @@
+import { startWake } from "@/services/follow-up-wakeup";
+import { prepareFollowUp, queueConfirmedReply, renderFollowUp, snapshotFollowUp, type FollowUpChoice, type FollowUpSnapshot } from "@/services/automatic-follow-ups";
 import { Prisma, type CampaignRun, type CampaignStatus } from "@prisma/client";
 
 import { recordAuditEvent } from "@/lib/audit";
@@ -99,6 +101,7 @@ async function getSuppressionReasonsForUser(userId: string | null) {
 type CampaignAttachmentSnapshot = EmailAttachment;
 
 type CampaignTemplateSnapshot = {
+  followUp?: FollowUpSnapshot;
   subject: string;
   format?: TemplateFormat;
   htmlBody: string;
@@ -396,6 +399,7 @@ export class PastScheduleConfirmationRequiredError extends Error {
 }
 
 export async function createCampaignDraft(input: {
+  followUp?: FollowUpChoice;
   name: string;
   importId: string;
   mappingId: string;
@@ -413,6 +417,7 @@ export async function createCampaignDraft(input: {
       tx.mapping.findFirstOrThrow({ where: { id: input.mappingId, importId: input.importId, userId } }),
       tx.senderProfile.findFirstOrThrow({ where: { id: input.senderProfileId, userId } })
     ]);
+    const followUp = input.followUp ? await snapshotFollowUp(tx, userId, senderProfile, input.followUp) : null;
     // This callback runs only after the atomic retained-sequence gate passes,
     // so a rejected 51st sequence never uploads or stores attachments.
     const attachments = input.prepareAttachments
@@ -430,6 +435,7 @@ export async function createCampaignDraft(input: {
         scheduleType: input.scheduleRule.type,
         scheduleConfig: scheduleRule,
         templateSnapshot: {
+          ...(followUp ? { followUp } : {}),
           subject: template.subject,
           format: (template.format as TemplateFormat | null) ?? "HTML",
           htmlBody: template.htmlBody,
@@ -805,7 +811,7 @@ export async function updateCampaignSchedule(
       : null
   });
 
-  return prisma.$transaction(async (tx) => {
+  const updated = await prisma.$transaction(async (tx) => {
     const updatedCampaign = await tx.campaign.update({
       where: { id: campaign.id },
       data: {
@@ -848,6 +854,10 @@ export async function updateCampaignSchedule(
 
     return { campaign: updatedCampaign, run: null };
   });
+  if (updated?.run && (updated.campaign.templateSnapshot as CampaignTemplateSnapshot | null)?.followUp) {
+    await startWake(updated.run.id, nextScheduledFor, "schedule-" + updated.run.updatedAt.getTime());
+  }
+  return updated;
 }
 
 export async function launchCampaign(
@@ -914,6 +924,7 @@ export async function launchCampaign(
     await ensureCampaignLaunchable(campaignId, userId);
   }
 
+  let automatic: FollowUpSnapshot | undefined;
   const launchedRun = await withRedisLock(`sendloom:campaign-launch:${campaignId}`, RUN_LOCK_TTL_SECONDS, async () => {
     const owner = await prisma.campaign.findFirstOrThrow({
       where: campaignOwnershipFilter(campaignId, userId),
@@ -932,6 +943,7 @@ export async function launchCampaign(
         where: campaignOwnershipFilter(campaignId, userId),
         include: { import: { select: { id: true } } }
       });
+      automatic = (campaign.templateSnapshot as CampaignTemplateSnapshot | null)?.followUp;
       const activeRun = await tx.campaignRun.findFirst({
         where: {
           campaignId,
@@ -992,11 +1004,15 @@ export async function launchCampaign(
         data: { status: isDue ? "RUNNING" : "SCHEDULED" }
       });
 
+      if (automatic) await prepareFollowUp(run.id, ownerId, campaign.senderProfileId, automatic, tx);
       return tx.campaignRun.findUniqueOrThrow({ where: { id: run.id } });
     });
   });
 
   if (launchedRun) {
+    if (automatic) {
+      await startWake(launchedRun.id, launchedRun.scheduledFor ?? new Date(), "launch-" + launchedRun.updatedAt.getTime());
+    }
     return launchedRun;
   }
 
@@ -1159,6 +1175,7 @@ export async function resumeCampaign(campaignId: string, userId?: string) {
     where: campaignOwnershipFilter(campaignId, userId),
     select: {
       id: true,
+      templateSnapshot: true,
       scheduleType: true,
       scheduleConfig: true,
       userId: true
@@ -1189,7 +1206,7 @@ export async function resumeCampaign(campaignId: string, userId?: string) {
 
   if (!campaign.userId) throw new Error("Sequence owner is missing.");
   await promoteWaitingSequencesForUser(campaign.userId);
-  return withSequenceUserLock(campaign.userId, async (tx) => {
+  const resumed = await withSequenceUserLock(campaign.userId, async (tx) => {
     const pausedRun = await tx.campaignRun.findFirst({
       where: { campaignId, status: "PAUSED" },
       orderBy: { createdAt: "desc" }
@@ -1217,6 +1234,10 @@ export async function resumeCampaign(campaignId: string, userId?: string) {
     await tx.campaign.update({ where: { id: campaign.id }, data: { status: nextCampaignStatus } });
     return resumedRun;
   });
+  if (resumed && (campaign.templateSnapshot as CampaignTemplateSnapshot | null)?.followUp) {
+    await startWake(resumed.id, scheduledFor, "resume-" + now.getTime());
+  }
+  return resumed;
 }
 
 export type RetryFailedRecipientsResult =
@@ -1360,7 +1381,12 @@ export async function retryFailedRecipients(
         return { status: "ok", retried: eligibleIds.length, run: { id: latestRun.id, status: "QUEUED" } };
       });
 
-      if (retryResult.status === "ok" || retryResult.status === "waiting") await syncRunCounts(latestRun.id);
+      if (retryResult.status === "ok" || retryResult.status === "waiting") {
+        await syncRunCounts(latestRun.id);
+        if ((campaign.templateSnapshot as CampaignTemplateSnapshot | null)?.followUp) {
+          await startWake(latestRun.id, new Date(), "retry-" + Date.now());
+        }
+      }
       return retryResult;
     }
   );
@@ -1469,7 +1495,8 @@ export async function queueScheduledRuns() {
 export const queueRecurringRuns = queueScheduledRuns;
 
 async function createScheduledRunIfNeeded(campaignId: string, now = new Date()) {
-  return withRedisLock(`sendloom:campaign-launch:${campaignId}`, RUN_LOCK_TTL_SECONDS, async () =>
+  let automatic = false;
+  const scheduled = await withRedisLock(`sendloom:campaign-launch:${campaignId}`, RUN_LOCK_TTL_SECONDS, async () =>
     prisma.$transaction(async (tx) => {
       const campaign = await tx.campaign.findUnique({
         where: { id: campaignId },
@@ -1477,6 +1504,7 @@ async function createScheduledRunIfNeeded(campaignId: string, now = new Date()) 
           id: true,
           userId: true,
           status: true,
+          templateSnapshot: true,
           scheduleType: true,
           scheduleConfig: true,
           importId: true,
@@ -1541,9 +1569,12 @@ async function createScheduledRunIfNeeded(campaignId: string, now = new Date()) 
         }
       });
 
+      automatic = Boolean((campaign.templateSnapshot as CampaignTemplateSnapshot | null)?.followUp);
       return run;
     })
   );
+  if (scheduled && automatic) await startWake(scheduled.id, scheduled.scheduledFor ?? now);
+  return scheduled;
 }
 
 async function ensureNextRecurringRun(campaignId: string) {
@@ -1595,6 +1626,10 @@ async function ensureRecipientJobs(campaignId: string, runId: string) {
   const suppressedEmails = await getSuppressedEmailsForUser(campaign.userId);
   const suppressionReasons = await getSuppressionReasonsForUser(campaign.userId);
   const templateSnapshot = campaign.templateSnapshot as CampaignTemplateSnapshot;
+  const followUp = templateSnapshot.followUp;
+  if (followUp && campaign.userId) {
+    await prepareFollowUp(runId, campaign.userId, campaign.senderProfileId, followUp);
+  }
   const subjectTemplate = templateSnapshot.subject;
   const templateFormat = templateSnapshot.format ?? "HTML";
   const htmlTemplate = templateSnapshot.htmlBody;
@@ -1686,6 +1721,7 @@ async function ensureRecipientJobs(campaignId: string, runId: string) {
       recipientName: typeof payload.name === "string" ? payload.name : null,
       subject,
       htmlBody: renderedHtml,
+      ...(followUp ? { followUpHtml: renderFollowUp(followUp, payload) ?? "" } : {}),
       dedupeKey: shaKey([runId, email]),
       metadata: metadata as Prisma.InputJsonValue
     });
@@ -1987,6 +2023,7 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
         campaignRunId: latestJob.campaignRunId,
         recipientJobId: latestJob.id,
         messageId: response.data?.id ?? null,
+        threadId: response.data?.threadId ?? null,
         attemptId: rfcMessageId
       });
       activeReservationId = null;
@@ -2333,8 +2370,9 @@ export async function markRecipientAttempt(args: {
     current.metadata && typeof current.metadata === "object" && !Array.isArray(current.metadata)
       ? (current.metadata as Record<string, unknown>)
       : {};
-  if (args.status === "SENT" && (["INVALID", "SUPPRESSED", "BOUNCED", "COMPLAINED", "CLICKED", "OPENED"].includes(current.status)
-    || currentMetadata.dsnAction)) {
+  const engaged = current.status === "CLICKED" || current.status === "OPENED";
+  if (args.status === "SENT" && (["INVALID", "SUPPRESSED", "BOUNCED", "COMPLAINED"].includes(current.status)
+    || currentMetadata.dsnAction || (engaged && current.followUpHtml == null))) {
     // The provider response arrived after a correlated DSN or engagement.
     // Retain its ID without resurrecting a rejected message.
     return prisma.recipientJob.update({ where: { id: args.jobId }, data: { providerMessageId: args.providerMessageId } });
@@ -2358,10 +2396,11 @@ export async function markRecipientAttempt(args: {
     providerRetryAfterSeconds: null,
     lastInternalError: null
   };
-  const applied = await prisma.recipientJob.updateMany({
+  const apply = (tx: Pick<Prisma.TransactionClient, "recipientJob">) => tx.recipientJob.updateMany({
     where: { id: args.jobId, updatedAt: current.updatedAt },
     data: {
-      status: args.status,
+      // An early tracking event must not be erased by the Gmail response.
+      status: engaged && args.status === "SENT" ? current.status : args.status,
       providerMessageId: args.providerMessageId,
       lastError: args.status === "SENT" ? null : args.lastError ?? null,
       retryCount: args.status === "RETRYING" ? { increment: 1 } : undefined,
@@ -2379,6 +2418,15 @@ export async function markRecipientAttempt(args: {
       } as Prisma.InputJsonValue
     }
   });
+
+  const messageId = args.providerMessageId;
+  const applied = args.status === "SENT" && messageId && current.followUpHtml != null
+    ? await prisma.$transaction(async tx => {
+        const result = await apply(tx);
+        if (result.count) await queueConfirmedReply(tx, current, messageId, now);
+        return result;
+      })
+    : await apply(prisma);
 
   const updated = await prisma.recipientJob.findUniqueOrThrow({ where: { id: args.jobId } });
   if (applied.count === 0) return updated;

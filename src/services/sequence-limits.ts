@@ -156,7 +156,7 @@ export async function claimSequenceExecutionSlot(
   return { acquired: true as const, activeCount: capacity.activeCount + 1 };
 }
 
-async function claimDueRunOrWait(runId: string, userId: string, now: Date) {
+export async function claimDueRunOrWait(runId: string, userId: string, now: Date) {
   return withSequenceUserLock(userId, async (tx) => {
     const run = await tx.campaignRun.findFirst({
       where: {

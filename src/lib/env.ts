@@ -91,6 +91,7 @@ const envSchema = z
     ADMIN_EMAIL: z.string().email().optional(),
     ADMIN_PASSWORD: z.string().min(8).optional(),
     GMAIL_DAILY_SEND_SAFETY_LIMIT: z.coerce.number().int().positive().default(450),
+    FOLLOW_UP_MIN_DELAY_MINUTES: z.coerce.number().int().min(0).max(525600).default(0),
     // Per-sender send pacing: max Gmail sends per minute per connected sender.
     // Gmail throttles sustained API sends well below its documented per-second
     // quota, so we pace hard. 120/min then 30/min still tripped rate limits on
@@ -321,6 +322,7 @@ function readRawEnv() {
     ADMIN_EMAIL: process.env.ADMIN_EMAIL,
     ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
     GMAIL_DAILY_SEND_SAFETY_LIMIT: process.env.GMAIL_DAILY_SEND_SAFETY_LIMIT,
+    FOLLOW_UP_MIN_DELAY_MINUTES: process.env.FOLLOW_UP_MIN_DELAY_MINUTES,
     GMAIL_SENDS_PER_MINUTE: process.env.GMAIL_SENDS_PER_MINUTE,
     GMAIL_SENDER_CONCURRENCY: process.env.GMAIL_SENDER_CONCURRENCY,
     APIFY_API_TOKEN: process.env.APIFY_API_TOKEN,
