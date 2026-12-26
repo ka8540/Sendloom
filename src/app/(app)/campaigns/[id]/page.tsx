@@ -731,6 +731,7 @@ export default async function CampaignDetailPage({
           key={latestRun.id}
           campaignId={campaign.id}
           runId={latestRun.id}
+          preview={process.env.VERCEL_ENV === "preview"}
           scheduled={Boolean(latestRun.followUp)}
           paused={isPausedRun}
           available={["COMPLETED", "FAILED"].includes(campaign.status) && ["COMPLETED", "FAILED"].includes(latestRun.status)}

@@ -397,6 +397,8 @@ Open a sequence and choose **Add follow-up** below the latest run's metrics. Wri
 - The confirmed message and time are locked. **View follow-up** shows progress and lets you cancel pending replies. Cancellation does not reopen the slot or recall messages already sending.
 - The selected time is the earliest start. Gmail pacing and daily limits still apply. Set `FOLLOW_UP_MIN_DELAY_MINUTES` to enforce a minimum wait from confirmation (default `0`). Run the authenticated `/api/cron/campaigns` regularly or keep `npm run scheduler` running for scheduled and remaining deliveries.
 
+**Testing on a Vercel preview** uses real email. For an existing queue, choose **Start preview delivery** and confirm **Start delivery**. New follow-ups start checking when you confirm the schedule. Keep the sequence tab visible until processing finishes. Reloading only reads status, so use the same button to resume. This reuses pending deliveries without creating a second batch.
+
 ### Gmail per-minute pacing
 
 - `GMAIL_SENDS_PER_MINUTE` (default **3**) per connected sender, enforced by an atomic Redis per-minute window.

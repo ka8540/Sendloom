@@ -9,6 +9,7 @@ import styles from "./follow-up-panel.module.css";
 type Props = {
   campaignId: string;
   runId: string;
+  preview: boolean;
   scheduled: boolean;
   available: boolean;
   paused: boolean;
@@ -27,17 +28,20 @@ function summaryText(state: FollowUpSummary | null) {
   ].filter(Boolean).join(" · ");
 }
 
-export function FollowUpPanel({ campaignId, runId, scheduled, available, paused }: Props) {
+export function FollowUpPanel({ campaignId, runId, scheduled, available, paused, preview }: Props) {
   const [summary, setSummary] = useState<FollowUpSummary | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [body, setBody] = useState("");
   const [time, setTime] = useState("");
   const [later, setLater] = useState(false);
+  const [previewActive, setPreviewActive] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const endpoint = "/api/campaigns/" + encodeURIComponent(campaignId) + "/follow-up?runId=" + encodeURIComponent(runId);
+  const base = "/api/campaigns/" + encodeURIComponent(campaignId) + "/follow-up";
+  const endpoint = base + "?runId=" + encodeURIComponent(runId);
 
   const load = useCallback(async () => {
     const response = await fetch(endpoint, { cache: "no-store" });
@@ -48,14 +52,43 @@ export function FollowUpPanel({ campaignId, runId, scheduled, available, paused 
   }, [endpoint]);
 
   const active = summary?.scheduled && (summary.pending > 0 || summary.sending > 0);
+  const loaded = Boolean(summary);
+  const canPreview = preview && available && !paused && active;
+  const running = Boolean(canPreview && previewActive);
+
+  // Existing plans require an explicit opt-in. A passive visit or reload only
+  // reads counts. Serialize ticks so a slow Gmail check can't build a backlog.
   useEffect(() => {
-    if (!scheduled && !active) return;
-    const refresh = () => load().catch(() => setError("Couldn’t refresh the follow-up. Reload to check its status."));
-    if (!summary && scheduled) void refresh();
-    if (!active || paused || busy) return;
-    const timer = setInterval(() => { if (!document.hidden) void refresh(); }, 15000);
-    return () => clearInterval(timer);
-  }, [active, busy, load, paused, scheduled, summary]);
+    if (busy || (!scheduled && !active)) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      if (stopped) return;
+      if (!document.hidden || !loaded) {
+        try {
+          const response = running
+            ? await fetch(base + "/preview", {
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId })
+              })
+            : await fetch(endpoint, { cache: "no-store" });
+          if (!response.ok) throw new Error();
+          const next: FollowUpSummary = await response.json();
+          if (stopped) return;
+          setSummary(next);
+          if (!next.scheduled || (!next.pending && !next.sending)) setPreviewActive(false);
+        } catch {
+          if (stopped) return;
+          if (running) setPreviewActive(false);
+          setError(running ? "Preview delivery interrupted. Check the counts before resuming."
+            : "Couldn’t refresh the follow-up. Reload to check its status.");
+        }
+      }
+      if (!stopped) timer = setTimeout(tick, 15000);
+    };
+    if ((!loaded && scheduled) || running) void tick();
+    else if (active && !paused) timer = setTimeout(tick, 15000);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [active, base, busy, endpoint, paused, runId, running, scheduled, loaded]);
 
   async function act(method: "GET" | "POST" | "DELETE") {
     setBusy(true);
@@ -70,6 +103,7 @@ export function FollowUpPanel({ campaignId, runId, scheduled, available, paused 
           }) : undefined
         });
         if (!result.ok) throw new Error((await result.json()).error || "Couldn’t update the follow-up.");
+        setPreviewActive(preview && method === "POST");
         setConfirmOpen(false);
         setReview(false);
         setExpanded(false);
@@ -102,6 +136,17 @@ export function FollowUpPanel({ campaignId, runId, scheduled, available, paused 
           </button>
         )}
       </div>
+      {canPreview && (
+        <div className={styles.row}>
+          <p className={styles.description}>
+            {running
+              ? "Preview delivery is active. Keep this tab visible until all pending replies are processed. Gmail limits still apply."
+              : "Preview needs this tab open to process scheduled replies. Starting delivery sends real email when due."}
+          </p>
+          {!running && <button type="button" className="button secondary" disabled={busy}
+            onClick={() => { setError(""); setStartOpen(true); }}>Start preview delivery</button>}
+        </div>
+      )}
       {expanded && summary?.scheduled && (
         <div className={styles.editor}>
           <p>Scheduled for {new Date(summary.scheduledFor).toLocaleString()}</p>
@@ -125,6 +170,7 @@ export function FollowUpPanel({ campaignId, runId, scheduled, available, paused 
           {review ? (
             <>
               <div className={styles.preview}>{body.trim()}</div>
+              {preview && <p>Confirming sends real email when due. Keep this preview tab visible. After a reload, choose Start preview delivery to resume.</p>}
               <p>{later ? "Start on " + new Date(time).toLocaleString() : summary.minimum ? "Start after " + summary.minimum + " minutes" : "Start now"} · Gmail limits apply. You can cancel pending replies, but you can’t edit this message after confirming.</p>
             </>
           ) : (
@@ -156,6 +202,14 @@ export function FollowUpPanel({ campaignId, runId, scheduled, available, paused 
         </form>
       )}
       {error && !confirmOpen && <p role="alert">{error}</p>}
+      <AppConfirmDialog
+        open={Boolean(startOpen && canPreview)}
+        title="Start preview delivery?"
+        description="This will send real email to eligible recipients in this run when due. It uses the existing queue and skips replies already sent. Keep this tab visible."
+        confirmLabel="Start delivery"
+        onConfirm={() => { setStartOpen(false); setPreviewActive(true); }}
+        onCancel={() => setStartOpen(false)}
+      />
       <AppConfirmDialog
         open={confirmOpen}
         title="Cancel pending follow-ups?"
