@@ -1,0 +1,230 @@
+.ftUnits {
+  border-radius: 12px;
+  background: var(--field-bg);
+  border: 1px solid var(--line);
+  padding: 3px;
+  gap: 2px;
+}
+.ft button {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 630;
+  cursor: pointer;
+  border-radius: 9px;
+  padding: 9px 13px;
+}
+.ftUnits button[aria-pressed="true"] {
+  color: var(--accent-strong);
+  background: var(--accent-soft-strong);
+}
+.ftUnits button:hover {
+  color: var(--text);
+}
+.ft {
+  min-width: 0;
+  container-type: inline-size;
+  border: 1px solid var(--line);
+  padding: 16px 18px;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--surface-muted) 55%, transparent);
+}
+.ftHead,
+.ftValue,
+.ftLine,
+.ftUnits {
+  display: flex;
+  align-items: center;
+}
+.ftHead {
+  gap: 11px;
+}
+.ftTitle {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+}
+.ftTitle strong {
+  font-size: 15px;
+  letter-spacing: -0.025em;
+}
+.ftTitle span,
+.ftValue span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.ftMark {
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  color: var(--accent-strong);
+  background: var(--accent-soft-strong);
+}
+.ft button.ftSwitch {
+  width: 42px;
+  height: 24px;
+  flex: none;
+  border-radius: 30px;
+  background: var(--muted);
+  padding: 3px;
+}
+.ftSwitch span {
+  display: block;
+  height: 18px;
+  width: 18px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #041c2630;
+  transition: transform 0.18s ease;
+}
+.ft button.ftSwitch[aria-checked="true"] {
+  background: var(--accent);
+}
+.ftSwitch[aria-checked="true"] span {
+  transform: translateX(18px);
+}
+.ftDelay {
+  padding-top: 15px;
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.ftLine {
+  gap: 10px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ftValue {
+  gap: 9px;
+  align-items: baseline;
+}
+.ftValue strong {
+  color: var(--accent-strong);
+  font-size: 23px;
+  letter-spacing: -0.045em;
+  font-weight: 670;
+  font-variant-numeric: tabular-nums;
+}
+.ftUnits button {
+  font-size: 12px;
+  padding: 7px 14px;
+  border-radius: 8px;
+}
+.ftScale {
+  position: relative;
+  margin: 8px 2px 0;
+  height: 49px;
+}
+.ftRail {
+  position: absolute;
+  top: 15px;
+  left: 10px;
+  right: 10px;
+  height: 5px;
+  background: var(--field-border);
+  border-radius: 6px;
+}
+.ftFill {
+  background: var(--accent);
+  height: 100%;
+  border-radius: 6px;
+}
+.ftThumb {
+  position: absolute;
+  top: 50%;
+  width: 17px;
+  height: 17px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--accent);
+  border: 3px solid var(--surface-strong);
+  box-shadow:
+    0 0 0 1px var(--accent),
+    0 0 0 6px var(--accent-soft),
+    0 2px 6px #00120c35;
+  pointer-events: none;
+}
+.ft .ftTick {
+  position: absolute;
+  top: 14px;
+  width: 34px;
+  height: 22px;
+  transform: translateX(-50%);
+  padding: 0;
+  font-size: 12px;
+  font-weight: 540;
+  font-variant-numeric: tabular-nums;
+}
+.ft .ftTick i {
+  position: absolute;
+  top: -15px;
+  left: calc(50% - 3.5px);
+  width: 7px;
+  height: 7px;
+  background: var(--muted);
+  border-radius: 50%;
+}
+.ft .ftTick[data-hit="true"] i {
+  background: var(--accent);
+}
+.ft .ftTick:hover,
+.ft .ftTick[data-hit="true"] {
+  color: var(--accent-strong);
+}
+.ftScale input[type="range"] {
+  cursor: pointer;
+  position: absolute;
+  left: 0;
+  top: 4px;
+  width: 100%;
+  height: 26px;
+  padding: 0;
+  border: none;
+  margin: 0;
+  opacity: 0;
+  appearance: none;
+  touch-action: pan-y;
+}
+.ftScale input::-webkit-slider-thumb {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+}
+.ftScale:has(input:focus-visible) .ftThumb {
+  outline: 2px solid var(--text);
+  outline-offset: 5px;
+}
+@container (max-width:480px) {
+  .ftLine {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .ftUnits button {
+    flex: 1;
+    padding: 7px 5px;
+  }
+  .ftValue strong {
+    font-size: 21px;
+  }
+}
+@media (max-width: 760px) {
+  .ft {
+    padding: 13px;
+  }
+  .ftMark {
+    display: none;
+  }
+}
+.ftThumb {
+  z-index: 1;
+}
+.ft .ftTick i {
+  pointer-events: none;
+}
+.ftUnits button,
+.ft .ftTick {
+  touch-action: manipulation;
+}

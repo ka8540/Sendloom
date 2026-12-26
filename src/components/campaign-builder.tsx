@@ -11,6 +11,7 @@ import {
   FileText,
   Mail,
   Plus,
+  Reply,
   Search,
   Sparkles,
   Trash2,
@@ -19,6 +20,8 @@ import {
   Users
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { FollowTimer } from "./follow-up-timer";
+import { delayLabel, delayUnits } from "@/lib/follow-up-delay";
 import { useRouter } from "next/navigation";
 
 import { useErrorToast, useErrorToastEffect } from "@/components/error-toast-provider";
@@ -118,9 +121,6 @@ export function CampaignBuilder(props: {
   const audienceSelectorRef = useRef<HTMLDivElement | null>(null);
   const audienceTriggerRef = useRef<HTMLButtonElement | null>(null);
   const audienceSearchRef = useRef<HTMLInputElement | null>(null);
-  const templateSelectorRef = useRef<HTMLDivElement | null>(null);
-  const templateTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const templateSearchRef = useRef<HTMLInputElement | null>(null);
   const hasMountedRef = useRef(false);
   const { showSuccess } = useErrorToast();
   const [state, setState] = useState<{ pending: boolean; error?: string }>({ pending: false });
@@ -128,11 +128,15 @@ export function CampaignBuilder(props: {
   const [sequenceName, setSequenceName] = useState("");
   const [audienceQuery, setAudienceQuery] = useState("");
   const [audienceMenuOpen, setAudienceMenuOpen] = useState(false);
-  const [templateQuery, setTemplateQuery] = useState("");
-  const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
   const [attachments, setAttachments] = useState<File[]>([]);
   const [selectedImportId, setSelectedImportId] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [followId, setFollowId] = useState("");
+  const [followEnabled, setFollowEnabled] = useState(false);
+  const [clockUnit, setClockUnit] = useState(0);
+  const [durations, setDurations] = useState([15, 6, 2]);
+  const delayMinutes = durations[clockUnit] * delayUnits[clockUnit].minutes;
+  const followTemplate = props.templates.find(template => template.id === followId);
   const [selectedSenderId, setSelectedSenderId] = useState(props.senders[0]?.id ?? "");
   const [scheduleType, setScheduleType] = useState("immediate");
   const [scheduledFor, setScheduledFor] = useState("");
@@ -181,11 +185,6 @@ export function CampaignBuilder(props: {
     () => filterAudienceOptions(props.imports, audienceQuery),
     [audienceQuery, props.imports]
   );
-  const filteredTemplates = useMemo(
-    () => filterTemplateOptions(props.templates, templateQuery),
-    [props.templates, templateQuery]
-  );
-
   useEffect(() => {
     const nextTimeZone = readBrowserTimeZone();
     setBrowserTimeZone(nextTimeZone);
@@ -228,36 +227,17 @@ export function CampaignBuilder(props: {
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [audienceMenuOpen]);
 
-  useEffect(() => {
-    if (!templateMenuOpen) return;
-
-    templateSearchRef.current?.focus();
-
-    function handlePointerDown(event: PointerEvent) {
-      if (event.target instanceof Node && !templateSelectorRef.current?.contains(event.target)) {
-        setTemplateMenuOpen(false);
-        setTemplateQuery("");
-      }
-    }
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, [templateMenuOpen]);
-
   const selectedImport = props.imports.find((entry) => entry.id === selectedImportId) ?? null;
   const selectedTemplate = props.templates.find((entry) => entry.id === selectedTemplateId) ?? null;
   const selectedSender = props.senders.find((entry) => entry.id === selectedSenderId) ?? null;
   const activeMapping = mappingOptions.find((mapping) => mapping.id === selectedMappingId) ?? mappingOptions[0] ?? null;
   const hasSenders = props.senders.length > 0;
-  const hasTemplates = props.templates.length > 0;
   const hasImports = props.imports.length > 0;
   const hasAudienceQuery = Boolean(audienceQuery.trim());
   const hasOlderAudiences = props.imports.length > DEFAULT_AUDIENCE_LIMIT;
-  const hasTemplateQuery = Boolean(templateQuery.trim());
-  const hasOlderTemplates = props.templates.length > DEFAULT_TEMPLATE_LIMIT;
   const needsReconnect = !hasSenders && (props.disconnectedSenderCount ?? 0) > 0;
   const audienceStepComplete = isAudienceStepComplete(sequenceName, selectedImportId, selectedMappingId);
-  const timingStepComplete = isTimingStepComplete({
+  const timingStepComplete = (!followEnabled || Boolean(followTemplate)) && isTimingStepComplete({
     scheduleType,
     scheduledFor,
     scheduleTimeZone: selectedTimeZone,
@@ -293,24 +273,6 @@ export function CampaignBuilder(props: {
     setAudienceQuery("");
     if (restoreFocus) {
       requestAnimationFrame(() => audienceTriggerRef.current?.focus());
-    }
-  }
-
-  function toggleTemplateMenu() {
-    if (templateMenuOpen) {
-      setTemplateMenuOpen(false);
-      setTemplateQuery("");
-      return;
-    }
-
-    setTemplateMenuOpen(true);
-  }
-
-  function closeTemplateMenu(restoreFocus = false) {
-    setTemplateMenuOpen(false);
-    setTemplateQuery("");
-    if (restoreFocus) {
-      requestAnimationFrame(() => templateTriggerRef.current?.focus());
     }
   }
 
@@ -352,12 +314,14 @@ export function CampaignBuilder(props: {
     setSequenceName("");
     setAudienceQuery("");
     setAudienceMenuOpen(false);
-    setTemplateQuery("");
-    setTemplateMenuOpen(false);
     setAttachments([]);
     setSelectedImportId("");
     setSelectedMappingId("");
     setSelectedTemplateId("");
+    setFollowId("");
+    setFollowEnabled(false);
+    setClockUnit(0);
+    setDurations([15, 6, 2]);
     setSelectedSenderId(props.senders[0]?.id ?? "");
     setScheduleType("immediate");
     setScheduledFor("");
@@ -510,6 +474,10 @@ export function CampaignBuilder(props: {
         <input type="hidden" name="importId" value={selectedImportId} />
         <input type="hidden" name="mappingId" value={selectedMappingId} />
         <input type="hidden" name="templateId" value={selectedTemplateId} />
+        {followEnabled && followTemplate ? <>
+          <input type="hidden" name="followUpTemplateId" value={followTemplate.id} />
+          <input type="hidden" name="followUpDelayMinutes" value={delayMinutes} />
+        </> : null}
         <input type="hidden" name="senderProfileId" value={selectedSenderId} />
         <input type="hidden" name="scheduleType" value={scheduleType} />
         <input type="hidden" name="scheduledFor" value={scheduledFor} />
@@ -744,126 +712,10 @@ export function CampaignBuilder(props: {
                   <span><strong>{selectedImport?.label}</strong> · {contactCountFormatter.format(selectedImport?.rowCount ?? 0)} contacts</span>
                 </div>
 
-                <div className={styles.audienceField}>
-                  <span className={styles.audienceLabel} id="template-selector-label">Message</span>
-                  <div
-                    className={styles.audienceSelector}
-                    ref={templateSelectorRef}
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape" && templateMenuOpen) {
-                        event.preventDefault();
-                        closeTemplateMenu(true);
-                      }
-                    }}
-                  >
-                    <button
-                      ref={templateTriggerRef}
-                      className={styles.audienceTrigger}
-                      type="button"
-                      role="combobox"
-                      aria-haspopup="listbox"
-                      aria-expanded={templateMenuOpen}
-                      aria-controls="template-options-menu"
-                      aria-labelledby="template-selector-label template-selector-value"
-                      data-open={templateMenuOpen || undefined}
-                      onClick={toggleTemplateMenu}
-                    >
-                      <span className={styles.audienceTriggerIcon} aria-hidden="true"><Mail /></span>
-                      <span className={styles.audienceTriggerCopy}>
-                        <strong id="template-selector-value">
-                          {selectedTemplate?.label ?? "Choose a template"}
-                        </strong>
-                        {selectedTemplate ? (
-                          <span className={styles.templateTriggerMeta}>
-                            <span className={styles.formatBadge}>{selectedTemplate.formatLabel}</span>
-                            <span className={styles.templateTriggerSubject}>{selectedTemplate.subject || "No subject"}</span>
-                          </span>
-                        ) : (
-                          <span>{hasTemplates ? "Select from your recent templates" : "Create a template to continue"}</span>
-                        )}
-                      </span>
-                      <ChevronDown className={styles.audienceChevron} aria-hidden="true" />
-                    </button>
-
-                    {templateMenuOpen ? (
-                      <div className={styles.audienceMenu} id="template-options-menu">
-                        <div className={styles.audienceMenuSearch}>
-                          <Search aria-hidden="true" />
-                          <input
-                            ref={templateSearchRef}
-                            id="template-search"
-                            type="search"
-                            value={templateQuery}
-                            onChange={(event) => setTemplateQuery(event.target.value)}
-                            aria-label="Search templates"
-                            placeholder="Search by name, subject, or content"
-                            autoComplete="off"
-                          />
-                        </div>
-
-                        {filteredTemplates.length ? (
-                          <div className={styles.audienceOptions} role="listbox" aria-label="Available email templates">
-                            {filteredTemplates.map((template) => {
-                              const selected = template.id === selectedTemplateId;
-
-                              return (
-                                <button
-                                  key={template.id}
-                                  type="button"
-                                  role="option"
-                                  aria-selected={selected}
-                                  className={`${styles.audienceOption} ${styles.templateOption}${selected ? ` ${styles.audienceOptionSelected}` : ""}`}
-                                  onClick={() => {
-                                    setSelectedTemplateId(template.id);
-                                    setState({ pending: false });
-                                    closeTemplateMenu(true);
-                                  }}
-                                >
-                                  <span className={styles.templateOptionCopy}>
-                                    <span className={styles.templateOptionTitle}>
-                                      <strong>{template.label}</strong>
-                                      <span className={styles.formatBadge}>{template.formatLabel}</span>
-                                    </span>
-                                    <span className={styles.templateSubject}>{template.subject || "No subject"}</span>
-                                    <span className={styles.templateSnippet}>{template.snippet}</span>
-                                  </span>
-                                  {selected ? (
-                                    <span className={styles.selectionMark} aria-hidden="true"><Check /></span>
-                                  ) : (
-                                    <span className={styles.templateSelectionSpacer} aria-hidden="true" />
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ) : hasTemplateQuery ? (
-                          <div className={styles.audienceNoResults} role="status">
-                            <Search aria-hidden="true" />
-                            <span><strong>No matching templates</strong>Try another name, subject, format, or phrase.</span>
-                          </div>
-                        ) : (
-                          <div className={styles.audienceNoResults} role="status">
-                            <FileText aria-hidden="true" />
-                            <span><strong>No templates yet</strong>Create a new template to continue.</span>
-                          </div>
-                        )}
-
-                        {!hasTemplateQuery && hasOlderTemplates ? (
-                          <p className={styles.templateMenuHelper}>
-                            Showing latest {DEFAULT_TEMPLATE_LIMIT}. Search to find older templates.
-                          </p>
-                        ) : null}
-
-                        <div className={styles.templateMenuFooter}>
-                          <a className={styles.inlineAction} href="/templates">
-                            <Plus aria-hidden="true" />
-                            Create a new template
-                          </a>
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
+                <TemplateSelector templates={props.templates} selectedTemplateId={selectedTemplateId}
+                  setSelectedTemplateId={(id) => { setSelectedTemplateId(id); setState({ pending: false }); }} />
+                <TemplateSelector reply enabled={followEnabled} templates={props.templates} selectedTemplateId={followId}
+                  setSelectedTemplateId={(id) => { setFollowId(id); setFollowEnabled(true); setState({ pending: false }); }} />
 
                 <div className={styles.stepActions}>
                   <button className={`button secondary ${styles.secondaryAction}`} type="button" onClick={() => changeStep(0)}>
@@ -997,6 +849,14 @@ export function CampaignBuilder(props: {
                   </div>
                 ) : null}
 
+                <FollowTimer enabled={followEnabled} setEnabled={setFollowEnabled}
+                  clockUnit={clockUnit} setClockUnit={setClockUnit} durations={durations} setDurations={setDurations} />
+                {followEnabled && !followTemplate ? (
+                  <button type="button" className={styles.inlineAction} onClick={() => changeStep(1)}>
+                    Choose a follow-up template in Message
+                  </button>
+                ) : null}
+
                 <input
                   ref={attachmentInputRef}
                   id="attachments"
@@ -1087,6 +947,9 @@ export function CampaignBuilder(props: {
                   <div><dt>Sequence name</dt><dd>{sequenceName}</dd></div>
                   <div><dt>Audience</dt><dd>{selectedImport?.label} · {contactCountFormatter.format(selectedImport?.rowCount ?? 0)} contacts</dd></div>
                   <div><dt>Template</dt><dd>{selectedTemplate?.label} · {selectedTemplate?.formatLabel}</dd></div>
+                  {followEnabled && followTemplate ? (
+                    <div><dt>Follow-up</dt><dd>{followTemplate.label} · {delayLabel(delayMinutes)} after each send</dd></div>
+                  ) : null}
                   <div><dt>Sender email</dt><dd>{selectedSender?.email ?? "Connect a Gmail sender"}</dd></div>
                   <div><dt>Timing</dt><dd>{timingSummary}</dd></div>
                   <div><dt>Attachments</dt><dd>{attachments.length ? `${attachments.length} attached` : "None"}</dd></div>
@@ -1229,5 +1092,184 @@ export function CampaignBuilder(props: {
         }}
       />
     </>
+  );
+}
+
+function TemplateSelector(props: {
+  templates: TemplateOption[];
+  selectedTemplateId: string;
+  setSelectedTemplateId: (id: string) => void;
+  reply?: boolean;
+  enabled?: boolean;
+}) {
+  const { selectedTemplateId, setSelectedTemplateId, reply, enabled } = props;
+  const prefix = reply ? "reply" : "template";
+  const templateSelectorRef = useRef<HTMLDivElement | null>(null);
+  const templateTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const templateSearchRef = useRef<HTMLInputElement | null>(null);
+  const [templateQuery, setTemplateQuery] = useState("");
+  const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
+  const selectedTemplate = props.templates.find((entry) => entry.id === selectedTemplateId) ?? null;
+  const hasTemplates = props.templates.length > 0;
+  const hasTemplateQuery = Boolean(templateQuery.trim());
+  const hasOlderTemplates = props.templates.length > DEFAULT_TEMPLATE_LIMIT;
+  const filteredTemplates = useMemo(
+    () => filterTemplateOptions(props.templates, templateQuery),
+    [props.templates, templateQuery]
+  );
+
+  useEffect(() => {
+    if (!templateMenuOpen) return;
+
+    templateSearchRef.current?.focus();
+
+    function handlePointerDown(event: PointerEvent) {
+      if (event.target instanceof Node && !templateSelectorRef.current?.contains(event.target)) {
+        setTemplateMenuOpen(false);
+        setTemplateQuery("");
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [templateMenuOpen]);
+  function toggleTemplateMenu() {
+    if (templateMenuOpen) {
+      setTemplateMenuOpen(false);
+      setTemplateQuery("");
+      return;
+    }
+
+    setTemplateMenuOpen(true);
+  }
+
+  function closeTemplateMenu(restoreFocus = false) {
+    setTemplateMenuOpen(false);
+    setTemplateQuery("");
+    if (restoreFocus) {
+      requestAnimationFrame(() => templateTriggerRef.current?.focus());
+    }
+  }
+
+  return (
+    <div className={styles.audienceField}>
+      <span className={styles.audienceLabel} id={prefix + "-selector-label"}>{reply ? <>Follow-up template <span style={{fontWeight:450}}> · Optional</span></> : "Message"}</span>
+      <div
+        className={styles.audienceSelector}
+        ref={templateSelectorRef}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && templateMenuOpen) {
+            event.preventDefault();
+            closeTemplateMenu(true);
+          }
+        }}
+      >
+        <button
+          ref={templateTriggerRef}
+          className={styles.audienceTrigger}
+          type="button"
+          role="combobox"
+          aria-haspopup="listbox"
+          aria-expanded={templateMenuOpen}
+          aria-controls={prefix + "-options-menu"}
+          aria-labelledby={prefix + "-selector-label " + prefix + "-selector-value"}
+          data-open={templateMenuOpen || undefined}
+          onClick={toggleTemplateMenu}
+        >
+          <span className={styles.audienceTriggerIcon} aria-hidden="true">{reply ? <Reply /> : <Mail />}</span>
+          <span className={styles.audienceTriggerCopy}>
+            <strong id={prefix + "-selector-value"}>
+              {selectedTemplate?.label ?? "Choose a template"}
+            </strong>
+            {selectedTemplate ? (
+              <span className={styles.templateTriggerMeta}>
+                <span className={styles.formatBadge}>{selectedTemplate.formatLabel}</span>
+                <span className={styles.templateTriggerSubject}>{reply ? (enabled ? "Reply in the original thread" : "Off · Enable in Timing") : selectedTemplate.subject || "No subject"}</span>
+              </span>
+            ) : (
+              <span>{hasTemplates ? "Select from your recent templates" : "Create a template to continue"}</span>
+            )}
+          </span>
+          <ChevronDown className={styles.audienceChevron} aria-hidden="true" />
+        </button>
+
+        {templateMenuOpen ? (
+          <div className={styles.audienceMenu} id={prefix + "-options-menu"}>
+            <div className={styles.audienceMenuSearch}>
+              <Search aria-hidden="true" />
+              <input
+                ref={templateSearchRef}
+                id={prefix + "-search"}
+                type="search"
+                value={templateQuery}
+                onChange={(event) => setTemplateQuery(event.target.value)}
+                aria-label="Search templates"
+                placeholder="Search by name, subject, or content"
+                autoComplete="off"
+              />
+            </div>
+
+            {filteredTemplates.length ? (
+              <div className={styles.audienceOptions} role="listbox" aria-label="Available email templates">
+                {filteredTemplates.map((template) => {
+                  const selected = template.id === selectedTemplateId;
+
+                  return (
+                    <button
+                      key={template.id}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      className={`${styles.audienceOption} ${styles.templateOption}${selected ? ` ${styles.audienceOptionSelected}` : ""}`}
+                      onClick={() => {
+                        setSelectedTemplateId(template.id);
+                        closeTemplateMenu(true);
+                      }}
+                    >
+                      <span className={styles.templateOptionCopy}>
+                        <span className={styles.templateOptionTitle}>
+                          <strong>{template.label}</strong>
+                          <span className={styles.formatBadge}>{template.formatLabel}</span>
+                        </span>
+                        <span className={styles.templateSubject}>{template.subject || "No subject"}</span>
+                        <span className={styles.templateSnippet}>{template.snippet}</span>
+                      </span>
+                      {selected ? (
+                        <span className={styles.selectionMark} aria-hidden="true"><Check /></span>
+                      ) : (
+                        <span className={styles.templateSelectionSpacer} aria-hidden="true" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : hasTemplateQuery ? (
+              <div className={styles.audienceNoResults} role="status">
+                <Search aria-hidden="true" />
+                <span><strong>No matching templates</strong>Try another name, subject, format, or phrase.</span>
+              </div>
+            ) : (
+              <div className={styles.audienceNoResults} role="status">
+                <FileText aria-hidden="true" />
+                <span><strong>No templates yet</strong>Create a new template to continue.</span>
+              </div>
+            )}
+
+            {!hasTemplateQuery && hasOlderTemplates ? (
+              <p className={styles.templateMenuHelper}>
+                Showing latest {DEFAULT_TEMPLATE_LIMIT}. Search to find older templates.
+              </p>
+            ) : null}
+
+            <div className={styles.templateMenuFooter}>
+              <a className={styles.inlineAction} href="/templates">
+                <Plus aria-hidden="true" />
+                Create a new template
+              </a>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
 }

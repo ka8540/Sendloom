@@ -13,14 +13,15 @@ import { recordSendOnLedger } from "@/services/send-ledger";
 import { recordInvalidRecipientSuppression } from "@/services/suppressions";
 
 type Delivery = FollowUpDelivery & {
-  followUp: { senderProfileId: string; userId: string; body: string; run: { campaignId: string } };
+  original: { followUpHtml: string | null };
+  followUp: { delayMinutes: number | null; senderProfileId: string; userId: string; body: string; run: { campaignId: string } };
 };
 
 async function currentTarget(item: Delivery) {
   const { userId, senderProfileId, run } = item.followUp;
   const { sender, audience } = await followUpAudience({
     userId, campaignId: run.campaignId, runId: item.runId
-  }, item.recipientJobId);
+  }, item.recipientJobId, item.followUp.delayMinutes != null);
   const [job] = audience;
   if (!job || sender.id !== senderProfileId || job.originalMessageId !== item.originalMessageId || job.email !== item.email) {
     throw new UnsafeReplyThread();
@@ -51,6 +52,8 @@ async function dispatch(item: Delivery) {
   let accepted = false;
   let attemptId: string | null = null;
   try {
+    const automatic = followUp.delayMinutes != null;
+    if (automatic && !item.original.followUpHtml) throw new UnsafeReplyThread();
     const { sender, job } = await currentTarget(item);
     const initial = await prisma.sendLedger.findFirst({
       where: { recipientJobId, kind: "INITIAL", messageId: item.originalMessageId },
@@ -73,7 +76,7 @@ async function dispatch(item: Delivery) {
     const id = generateRfcMessageId(sender.fromEmail);
     const response = await sendEmail({
       sender, from: sender.fromEmail, to: job.email, subject: job.subject,
-      html: convertTemplateBody(body, "PLAIN_TEXT", "HTML"),
+      html: automatic ? item.original.followUpHtml! : convertTemplateBody(body, "PLAIN_TEXT", "HTML"),
       reply: { messageId: job.originalMessageId, threadId: initial?.threadId },
       rfcMessageId: id,
       onSubmissionStart: async () => {
@@ -87,9 +90,9 @@ async function dispatch(item: Delivery) {
           repliedAt: null, replyCount: 0, inboundReplies: { none: {} },
           status: { in: ["SENT", "OPENED", "CLICKED"] },
           campaignRun: {
-            status: { in: [...finished] },
+            status: { in: automatic ? [...finished, "RUNNING"] : [...finished] },
             campaign: {
-              status: { in: [...finished] }, userId, senderProfileId,
+              status: { in: automatic ? [...finished, "RUNNING", "SCHEDULED"] : [...finished] }, userId, senderProfileId,
               user: { suppressions: { none: { email: item.email } }, restrictedAt: null,
                 launchesDisabled: false, apiAccessDisabled: false, deletedAt: null }
             }
@@ -167,10 +170,17 @@ export async function processDueFollowUps(options: { runId?: string; deadline?: 
   });
   const due = await prisma.followUpDelivery.findMany({
     where: { status: "PENDING", runId: options.runId, dueAt: { lte: now },
-      followUp: { scheduledFor: { lte: now }, run: {
-        status: { in: [...finished] }, campaign: { status: { in: [...finished] } }
-      } } },
-    include: { followUp: { select: { userId: true, senderProfileId: true, body: true, run: { select: { campaignId: true } } } } },
+      followUp: {
+        scheduledFor: { lte: now },
+        OR: [
+          { delayMinutes: null, run: { status: { in: [...finished] }, campaign: { status: { in: [...finished] } } } },
+          { delayMinutes: { not: null }, run: {
+            status: { in: [...finished, "RUNNING"] },
+            campaign: { status: { in: [...finished, "RUNNING", "SCHEDULED"] } }
+          } }
+        ]
+      } },
+    include: { original: { select: { followUpHtml: true } }, followUp: { select: { delayMinutes: true, userId: true, senderProfileId: true, body: true, run: { select: { campaignId: true } } } } },
     orderBy: [{ dueAt: "asc" }, { recipientJobId: "asc" }], take: 30
   });
   for (const item of due) {

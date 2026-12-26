@@ -4,5 +4,16 @@
       "path": "/api/cron/legal-policy-notices",
       "schedule": "17 9 * * *"
     }
-  ]
+  ],
+  "functions": {
+    "src/app/api/webhooks/follow-up-queue/route.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "sendloom-follow-ups",
+          "retryAfterSeconds": 60
+        }
+      ]
+    }
+  }
 }

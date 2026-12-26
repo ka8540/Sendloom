@@ -690,6 +690,7 @@ model RecipientJob {
   updatedAt         DateTime           @updatedAt
   campaignRun       CampaignRun        @relation(fields: [campaignRunId], references: [id], onDelete: Cascade)
   inboundReplies    InboundReply[]
+  followUpHtml      String?
   followUpDelivery  FollowUpDelivery?
 
   @@index([campaignRunId, status])
@@ -1376,7 +1377,7 @@ model ProspectRoleSemantic {
   @@index([embeddingModel, embeddingDimensions, semanticVersion])
 }
 
-// A single, immutable reply to the confirmed audience of one finished run.
+// A single, immutable reply to the confirmed audience of one run.
 model SequenceFollowUp {
   runId           String             @id
   run             CampaignRun        @relation(fields: [runId], references: [id], onDelete: Cascade)
@@ -1385,6 +1386,8 @@ model SequenceFollowUp {
   body            String
   scheduledFor    DateTime
   createdAt       DateTime           @default(now())
+  templateName    String?
+  delayMinutes    Int?
   deliveries      FollowUpDelivery[]
 }
 

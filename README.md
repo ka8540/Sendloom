@@ -390,14 +390,14 @@ Sendloom records a **confirmed send** — Gmail accepted the message — in the 
 
 ### Threaded sequence follow-ups
 
-Open a sequence and choose **Add follow-up** below the latest run's metrics. Write a plain-text message, choose **As soon as possible** or a local date and time, then review the audience count and confirm. Sendloom replies in each recipient's original Gmail conversation using the same sender and subject. It does not resend attachments.
+In **Create a sequence → Message**, choose an optional **Follow-up template** from your saved templates. Under **Timing**, switch the follow-up on or off and drag the slider to choose minutes, hours or days. Review shows the template and delay. The original email keeps its own schedule.
 
-- Completed and failed runs can have one follow-up each. Only confirmed original sends qualify, even when the sequence needs attention. Paused sequences cannot send follow-ups.
-- Sendloom checks for replies, failed deliveries and suppressions again before sending. A changed or unverifiable Gmail conversation blocks the send. Connect Gmail with read permission so Sendloom can check the conversation.
-- The confirmed message and time are locked. **View follow-up** shows progress and lets you cancel pending replies. Cancellation does not reopen the slot or recall messages already sending.
-- The selected time is the earliest start. Gmail pacing and daily limits still apply. Set `FOLLOW_UP_MIN_DELAY_MINUTES` to enforce a minimum wait from confirmation (default `0`). Run the authenticated `/api/cron/campaigns` regularly or keep `npm run scheduler` running for scheduled and remaining deliveries.
+- The delay starts separately for each confirmed original send. A failed run can still have successful recipients. Paused sequences cannot send follow-ups.
+- Sendloom checks for replies and delivery problems before replying in the same Gmail conversation. Connect Gmail with read and send access. A missing contact field can skip that recipient's follow-up.
+- The compact card under **Recent recipient activity** shows a two-line excerpt and delivery counts. Closing the tab does not stop delivery.
+- The slider starts at one minute. Gmail pacing and daily limits can delay delivery. Set `FOLLOW_UP_MIN_DELAY_MINUTES` to enforce a longer minimum on new plans.
 
-**Testing on a Vercel preview** uses real email. For an existing queue, choose **Start preview delivery** and confirm **Start delivery**. New follow-ups start checking when you confirm the schedule. Keep the sequence tab visible until processing finishes. Reloading only reads status, so use the same button to resume. This reuses pending deliveries without creating a second batch.
+**Preview sends real email.** Test with addresses you control. Preview and production use the Vercel queue trigger in `vercel.json`. Keep the authenticated campaign cron or `npm run scheduler` running as a fallback for each database. See the [delivery and rollout notes](documentation/DOCUMENTATION.md#threaded-follow-ups).
 
 ### Gmail per-minute pacing
 

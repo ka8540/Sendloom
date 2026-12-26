@@ -47,7 +47,7 @@ const normalize = (email: string) => email.trim().toLowerCase();
 
 // Reuse the same guards for preview, queue creation and final dispatch. No client
 // supplied addresses, subjects, sender IDs or message IDs enter the audience.
-export async function followUpAudience(key: FollowUpKey, jobId?: string) {
+export async function followUpAudience(key: FollowUpKey, jobId?: string, automatic = false) {
   const { campaignId, userId, runId } = key;
   const campaign = await prisma.campaign.findFirst({
     where: { id: campaignId, userId },
@@ -61,12 +61,15 @@ export async function followUpAudience(key: FollowUpKey, jobId?: string) {
       senderProfile: { select: {
         id: true, userId: true, fromEmail: true, provider: true, oauthRefreshToken: true, oauthScope: true
       } },
-      runs: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, status: true } }
+      runs: { ...(automatic ? { where: { id: runId } } : {}), orderBy: { createdAt: "desc" }, take: 1, select: { id: true, status: true } }
     }
   });
   const run = campaign?.runs[0];
   if (!campaign || run?.id !== runId) throw new FollowUpError("This run is no longer available.", 404);
-  if (!finished.some(s => s === run.status) || !finished.some(s => s === campaign.status)) {
+  const validRun = finished.some(s => s === run.status) || (automatic && run.status === "RUNNING");
+  const validCampaign = finished.some(s => s === campaign.status) ||
+    (automatic && (campaign.status === "RUNNING" || campaign.status === "SCHEDULED"));
+  if (!validRun || !validCampaign) {
     throw new FollowUpError("Follow-ups are available after the sequence finishes.");
   }
   const { user, senderProfile: sender } = campaign;
@@ -127,15 +130,20 @@ export async function scheduleFollowUp(key: FollowUpKey, input: z.infer<typeof f
 export async function followUpSummary(key: FollowUpKey) {
   const plan = await prisma.sequenceFollowUp.findFirst({
     where: { runId: key.runId, userId: key.userId, run: { campaignId: key.campaignId, campaign: { userId: key.userId } } },
-    select: { scheduledFor: true, body: true }
+    select: { scheduledFor: true, body: true, delayMinutes: true, templateName: true }
   });
   if (!plan) {
     const { audience, sender } = await followUpAudience(key);
     return { scheduled: false as const, count: audience.length, from: sender.fromEmail, minimum: env.FOLLOW_UP_MIN_DELAY_MINUTES };
   }
-  const groups = await prisma.followUpDelivery.groupBy({ by: ["status"], where: { runId: key.runId }, _count: true });
+  const groups = await prisma.followUpDelivery.groupBy({
+    by: ["status"], where: { runId: key.runId }, _count: true, _max: { updatedAt: true }, _min: { dueAt: true }
+  });
   const count = (status: typeof groups[number]["status"]) => groups.find(group => group.status === status)?._count ?? 0;
-  return { scheduled: true as const, body: plan.body, scheduledFor: plan.scheduledFor.toISOString(),
+  return { scheduled: true as const, body: plan.body.replace(/\s+/g, " ").slice(0, 500),
+    delayMinutes: plan.delayMinutes, templateName: plan.templateName,
+    lastSent: groups.find(group => group.status === "SENT")?._max.updatedAt?.toISOString(),
+    nextDue: groups.find(group => group.status === "PENDING")?._min.dueAt?.toISOString(), scheduledFor: plan.scheduledFor.toISOString(),
     sent: count("SENT"), skipped: count("SKIPPED"), pending: count("PENDING"), sending: count("SUBMITTING"),
     failed: count("FAILED"), unconfirmed: count("UNCONFIRMED"), cancelled: count("CANCELLED") };
 }

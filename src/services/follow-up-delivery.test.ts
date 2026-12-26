@@ -47,13 +47,31 @@ describe("follow-up delivery worker", () => {
     });
   });
 
+  it("uses the personalized reply in the original thread and never submits a missing body", async () => {
+    const automatic = { ...item, followUp: { ...item.followUp, delayMinutes: 15 } };
+    m.list.mockResolvedValue([{ ...automatic, original: { followUpHtml: "<p>Hi Alex</p>" } }]);
+    await processDueFollowUps();
+    expect(m.send.mock.calls[0][0]).toMatchObject({
+      html: "<p>Hi Alex</p>", subject: "Hello", reply: { messageId: "first", threadId: "thread" }
+    });
+    m.list.mockResolvedValue([{ ...automatic, original: { followUpHtml: null } }]);
+    await processDueFollowUps();
+    expect(m.post).toHaveBeenCalledTimes(1);
+  });
+
   it("checks due time and both statuses, claims the job and records one separate follow-up", async () => {
     await processDueFollowUps();
     expect(m.list.mock.calls[0][0].where).toMatchObject({
       status: "PENDING", dueAt: { lte: expect.any(Date) },
-      followUp: { scheduledFor: { lte: expect.any(Date) }, run: {
-        status: { in: ["COMPLETED", "FAILED"] }, campaign: { status: { in: ["COMPLETED", "FAILED"] } }
-      } }
+      followUp: { scheduledFor: { lte: expect.any(Date) }, OR: [
+        { delayMinutes: null, run: {
+          status: { in: ["COMPLETED", "FAILED"] }, campaign: { status: { in: ["COMPLETED", "FAILED"] } }
+        } },
+        { delayMinutes: { not: null }, run: {
+          status: { in: ["COMPLETED", "FAILED", "RUNNING"] },
+          campaign: { status: { in: ["COMPLETED", "FAILED", "RUNNING", "SCHEDULED"] } }
+        } }
+      ] }
     });
     expect(m.audience).toHaveBeenCalledTimes(2);
     expect(m.send.mock.calls[0][0]).toMatchObject({

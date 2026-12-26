@@ -214,9 +214,9 @@ describe("Step 1: Audience", () => {
 describe("Step 2: Message", () => {
   it("shows the selected audience summary and a closed-by-default template selector after Next", () => {
     expect(BUILDER).toContain("changeStep(1)");
-    expect(BUILDER).toContain('id="template-selector-label">Message</span>');
+    expect(BUILDER).toContain('id={prefix + "-selector-label"}');
     expect(BUILDER).toContain('aria-expanded={templateMenuOpen}');
-    expect(BUILDER).toContain('aria-controls="template-options-menu"');
+    expect(BUILDER).toContain('aria-controls={prefix + "-options-menu"}');
     expect(BUILDER).toContain('"Choose a template"');
     expect(BUILDER).toContain('{templateMenuOpen ? (');
     expect(BUILDER).toContain('placeholder="Search by name, subject, or content"');
@@ -377,6 +377,19 @@ describe("compact sender selector", () => {
 });
 
 describe("create behavior and scope guards", () => {
+  it("keeps follow-up optional and separate from the primary template and schedule", () => {
+    const timer = readFileSync("src/components/follow-up-timer.tsx", "utf8");
+    expect(BUILDER).toContain('const [followEnabled, setFollowEnabled] = useState(false)');
+    expect(BUILDER).toContain('reply ? "reply" : "template"');
+    expect(BUILDER).toContain("Follow-up template");
+    expect(BUILDER).toContain("followEnabled && followTemplate");
+    expect(BUILDER).toContain('name="followUpTemplateId" value={followTemplate.id}');
+    expect(BUILDER).toContain('name="followUpDelayMinutes" value={delayMinutes}');
+    expect(timer).toContain('role="switch"');
+    expect(timer).toContain('type="range"');
+    expect(timer).not.toMatch(/<select|type="number"/);
+  });
+
   it("submits the same field names, attachments, schedule payload, and API call", () => {
     for (const name of ["name", "importId", "mappingId", "templateId", "senderProfileId", "scheduleType", "scheduledFor", "scheduleTimeZone", "frequency", "time"]) {
       expect(BUILDER).toContain(`name="${name}"`);
