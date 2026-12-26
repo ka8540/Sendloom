@@ -635,6 +635,7 @@ All pages require admin authority. Old standalone routes redirect to their new w
 | `POST /api/campaigns/[id]/pause` | Pause run | Verified owner | Audit logged. |
 | `POST /api/campaigns/[id]/resume` | Resume run | Verified owner | Schedule-aware resume behavior. |
 | `POST /api/campaigns/[id]/retry-failed` | Retry eligible failed recipients | Verified owner + `campaignLaunch` | Does not duplicate successful recipients. |
+| `GET /api/campaigns/[id]/follow-up?runId=…`, `POST`, `DELETE` | Preview or inspect, schedule, cancel pending replies | Owner, plus `campaignLaunch` for POST | DELETE takes the same query as GET. POST takes `runId`, `body` and `scheduledFor` (UTC ISO timestamp or `null` for earliest allowed). |
 | `GET /api/campaigns/[id]/status` | Read/advance status | Verified owner | Ownership checked before background work. |
 | `GET /api/campaigns/[id]/recipient-activity` | Paginated recipient activity | Verified owner | Requires run id. |
 | `POST /api/campaigns/[id]/wait-for-slot` | Enter the execution waiting queue | Verified owner + `campaignLaunch` | Used when concurrency capacity is full. |
@@ -672,7 +673,7 @@ All pages require admin authority. Old standalone routes redirect to their new w
 
 | Route | Purpose | Auth Requirement | Notes |
 | --- | --- | --- | --- |
-| `GET /api/cron/campaigns` | Campaign work, reply sync, watch renewal, bounce sync, disposition repair, automatic bounce monitoring | `Authorization: Bearer <CRON_SECRET>` or `x-cron-secret` | Fails closed in production when the secret is missing. Each stage is individually guarded and reports into the response; monitoring runs last and never blocks send work. |
+| `GET /api/cron/campaigns` | Campaign work, reply sync, watch renewal, bounce sync, disposition repair, automatic bounce monitoring | `Authorization: Bearer <CRON_SECRET>` or `x-cron-secret` | Fails closed in production when the secret is missing. Each stage is individually guarded and reports into the response; due follow-ups run after monitoring when time remains. |
 | `POST /api/cron/campaigns` | Same as GET | Same | Useful for external cron services. |
 | `POST /api/webhooks/gmail-pubsub` | Gmail mailbox watch push | Shared-secret query token or Pub/Sub OIDC token | Rejects everything unless `GMAIL_PUBSUB_VERIFICATION_TOKEN` or `GMAIL_PUBSUB_AUDIENCE` is configured. |
 | `POST /api/webhooks/resend` | Normalize Resend events | HMAC signature with `RESEND_WEBHOOK_SECRET` | Present even though current send path is Gmail-centered. |
@@ -798,6 +799,18 @@ Reply sync runs through `src/services/replies.ts`:
 - Touched run counts are resynced.
 
 The cron route also calls `syncConnectedSenderReplies()` after campaign processing.
+
+### Threaded follow-ups
+
+Apply migration `20261225150000_threaded_sequence_follow_ups` before serving the updated application and workers. It adds scheduling and delivery records without backfilling or contacting existing recipients. Verify that the original Gmail sender has read and send access. A send-only grant cannot check for replies.
+
+1. **Review.** Open the latest completed or failed run and choose **Add follow-up**. The server derives the audience from sent, opened or clicked jobs with a Gmail message ID. It excludes recorded replies, errors, uncertain deliveries and suppressed addresses, then deduplicates email addresses. The count is an upper bound. A failed run can still have successful recipients.
+2. **Confirm.** One immutable plan per run holds up to 5,000 characters of plain text and an earliest start time. The browser converts the selected local time to UTC. `FOLLOW_UP_MIN_DELAY_MINUTES` defaults to zero for immediate testing. Increasing it affects new plans only. Pending deliveries can be cancelled, including while paused. Cancelling does not allow a replacement plan.
+3. **Dispatch.** Immediate plans get a first processing pass after the response. Run the authenticated campaign cron regularly or keep the scheduler running to handle future, deferred and remaining deliveries. Each pass considers up to 30 due entries within a time budget. A paused campaign or run cannot dispatch. A newer run invalidates the old audience.
+4. **Check the conversation.** Sendloom reads the original Gmail thread, looking up the thread ID from the original message for older sends. Only a single matching sent message with the expected sender, recipient and RFC Message-ID qualifies. Another message, including an archived reply or draft, blocks sending. If the lookup fails, Sendloom never falls back to a fresh email. The reply uses the original subject, Gmail thread ID, In-Reply-To and References headers. A reply arriving between the last check and Gmail accepting the send can still cross in transit.
+5. **Track.** Follow-ups share Gmail pacing and rolling capacity with original sends. Successful follow-ups get separate ledger entries. Explicit rate limits defer delivery. Interrupted or ambiguous submissions become unconfirmed and are never automatically resent. Inspect Gmail Sent before taking any further action.
+
+For a staging check, use only mailboxes you control. Send an original to two test recipients, schedule a follow-up, then reply from one recipient and archive that conversation. Verify that only the other receives the follow-up in the original thread. Check the status counts and sender capacity. Test cancellation on a separate run.
 
 ### Tracking
 

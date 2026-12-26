@@ -11,6 +11,7 @@ import {
   Users
 } from "lucide-react";
 
+import { FollowUpPanel } from "./follow-up-panel";
 import { ActiveRunRefresher } from "@/components/active-run-refresher";
 import { CampaignBounceCheckButton } from "@/components/campaign-bounce-check-button";
 import { CampaignLaunchButton } from "@/components/campaign-launch-button";
@@ -217,6 +218,7 @@ export default async function CampaignDetailPage({
           scheduledFor: true,
           startedAt: true,
           updatedAt: true,
+          followUp: { select: { runId: true } },
           progressSnapshot: true
         }
       }
@@ -724,6 +726,16 @@ export default async function CampaignDetailPage({
           isFromPreviousRun={isFromPreviousRun}
         />
       </section>
+      {latestRun && (latestRun.followUp || ["COMPLETED", "FAILED", "PAUSED"].includes(latestRun.status)) ? (
+        <FollowUpPanel
+          key={latestRun.id}
+          campaignId={campaign.id}
+          runId={latestRun.id}
+          scheduled={Boolean(latestRun.followUp)}
+          paused={isPausedRun}
+          available={["COMPLETED", "FAILED"].includes(campaign.status) && ["COMPLETED", "FAILED"].includes(latestRun.status)}
+        />
+      ) : null}
       {validationChecks.length ? (
         <section className={styles.validationBand}>
           <article className={`${styles.panel} ${styles.validationPanel}`}>

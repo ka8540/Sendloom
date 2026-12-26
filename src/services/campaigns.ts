@@ -1987,6 +1987,7 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
         campaignRunId: latestJob.campaignRunId,
         recipientJobId: latestJob.id,
         messageId: response.data?.id ?? null,
+        threadId: response.data?.threadId ?? null,
         attemptId: rfcMessageId
       });
       activeReservationId = null;

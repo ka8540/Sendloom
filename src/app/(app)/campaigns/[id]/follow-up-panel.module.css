@@ -1,0 +1,72 @@
+.panel {
+  display: grid;
+  gap: 1rem;
+  padding: 1.15rem 1.35rem;
+  overflow-wrap: anywhere;
+}
+
+.row, .timing, .actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.description {
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+
+.panel h2 {
+  font-size: 1.05rem;
+  margin: 0 0 0.25rem;
+}
+
+.panel p {
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.panel [role="alert"] { color: var(--warning); }
+
+.editor {
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.preview {
+  white-space: pre-wrap;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  line-height: 1.6;
+  max-height: 18rem;
+  overflow: auto;
+}
+
+.panel .editor textarea { min-height: 9rem; }
+.timing label { flex: 1 1 15rem; min-width: 0; }
+.actions { justify-content: flex-end; }
+.editor > button { justify-self: start; }
+
+@media (max-width: 600px) {
+  .panel { padding: 1rem; }
+  .row { gap: 0.75rem; }
+  .description { flex-basis: 65%; }
+  .row button, .actions button { flex: 1; }
+}

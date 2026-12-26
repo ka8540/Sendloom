@@ -248,3 +248,14 @@ describe("concurrent reservations", () => {
     if (!result.allowed) expect(result.window.ledgerAvailable).toBe(false);
   });
 });
+
+it("a follow-up ledger row does not mask the legacy original send", async () => {
+  const followUp = { ...entry("reply", recent(), "job"), kind: "FOLLOW_UP" };
+  mockWindow({
+    ledger: [followUp],
+    submissions: [submission("attempt", recent(), true, followUp.id)],
+    legacyRecipients: [{ id: "job", metadata: { resolvedAt: recent().toISOString() }, campaignRun: { campaignId: "campaign_1" } }]
+  });
+  expect((await getGmailDailySendWindow(SCOPE)).sentLast24h).toBe(2);
+  expect(recipientJobMock.findMany.mock.calls.at(-1)?.[0].where.id).toBeUndefined();
+});

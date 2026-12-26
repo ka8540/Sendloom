@@ -20,6 +20,8 @@ vi.mock("@/services/sequence-bounce-monitor", () => ({
   runAutomaticSequenceBounceChecks: runAutomaticSequenceBounceChecksMock
 }));
 
+vi.mock("@/services/follow-up-delivery", () => ({ processDueFollowUps: vi.fn() }));
+import { processDueFollowUps } from "@/services/follow-up-delivery";
 import { GET, POST } from "./route";
 
 function makeRequest(headers: Record<string, string> = {}) {
@@ -28,6 +30,7 @@ function makeRequest(headers: Record<string, string> = {}) {
 
 describe("/api/cron/campaigns authorization", () => {
   beforeEach(() => {
+    vi.mocked(processDueFollowUps).mockReset();
     processPendingCampaignWorkMock.mockResolvedValue({
       dueCampaignsFound: 0,
       runsCreated: 0,
@@ -64,6 +67,7 @@ describe("/api/cron/campaigns authorization", () => {
     const res = await GET(makeRequest());
     expect(res.status).toBe(401);
     expect(processPendingCampaignWorkMock).not.toHaveBeenCalled();
+    expect(processDueFollowUps).not.toHaveBeenCalled();
   });
 
   it("rejects bad bearer secrets even outside production", async () => {
@@ -77,6 +81,7 @@ describe("/api/cron/campaigns authorization", () => {
     const res = await POST(makeRequest({ authorization: "Bearer right-secret" }));
     expect(res.status).toBe(200);
     expect(processPendingCampaignWorkMock).toHaveBeenCalled();
+    expect(processDueFollowUps).toHaveBeenCalledOnce();
   });
 
   it("accepts the correct x-cron-secret header", async () => {

@@ -152,6 +152,8 @@ async function listCandidateRecipientJobs(senderProfileId: string) {
       id: true,
       campaignRunId: true,
       providerMessageId: true,
+      metadata: true,
+      followUpDelivery: { select: { attemptId: true, messageId: true } },
       repliedAt: true,
       replyCount: true
     },
@@ -163,12 +165,14 @@ async function listCandidateRecipientJobs(senderProfileId: string) {
 
   const jobsByMessageId = new Map<string, CandidateRecipientJob>();
   for (const job of jobs) {
-    const normalizedId = normalizeMessageId(job.providerMessageId);
-    if (!normalizedId || jobsByMessageId.has(normalizedId)) {
-      continue;
+    // In-Reply-To and References carry RFC IDs, not Gmail API message IDs.
+    // Keep both keys so a reply with a changed subject can still match.
+    const rfc = (job.metadata as { rfcMessageId?: unknown } | null)?.rfcMessageId;
+    for (const id of [job.providerMessageId, typeof rfc === "string" ? rfc : null,
+      job.followUpDelivery?.attemptId, job.followUpDelivery?.messageId]) {
+      const normalizedId = normalizeMessageId(id);
+      if (normalizedId && !jobsByMessageId.has(normalizedId)) jobsByMessageId.set(normalizedId, job);
     }
-
-    jobsByMessageId.set(normalizedId, job);
   }
 
   return jobsByMessageId;

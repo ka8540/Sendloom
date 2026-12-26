@@ -6,6 +6,7 @@ import {
   repairHardBouncedRecipientDispositions,
   syncDueSenderBounces
 } from "@/services/bounces";
+import { processDueFollowUps } from "@/services/follow-up-delivery";
 import { processPendingCampaignWork } from "@/services/campaigns";
 import { syncConnectedSenderReplies } from "@/services/replies";
 import {
@@ -33,6 +34,7 @@ async function handleCron(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const started = Date.now();
   let result: Awaited<ReturnType<typeof processPendingCampaignWork>>;
 
   try {
@@ -126,6 +128,13 @@ async function handleCron(request: Request) {
       scope: "sequence-bounce-monitor",
       message: error instanceof Error ? error.message : String(error)
     });
+  }
+
+  try {
+    // Leave room for the final mailbox read and non-idempotent POST.
+    await processDueFollowUps({ deadline: started + 30_000 });
+  } catch {
+    errors.push({ scope: "follow-ups", message: "Follow-up processing was interrupted." });
   }
 
   return NextResponse.json({
