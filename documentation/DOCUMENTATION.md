@@ -2501,8 +2501,7 @@ language.
   stages a pending `Import` finalized when template fields are saved.
 - Inferred emails are labelled **inferred, not verified**; only a real `VERIFIED`
   status uses the green badge. Copy controls render only when an address is
-  present; missing addresses show "Unavailable". LinkedIn links open in a new tab
-  with `rel="noopener noreferrer"`.
+  present; missing addresses show "Unavailable". The LinkedIn icon opens a connection note for that row. Profile links open in a new tab with `rel="noopener noreferrer"`.
 - Addresses with a confirmed permanent delivery failure stay visible with an
   explanatory badge, are never counted as usable, and are skipped by export and
   Add to Imports ([§26](#26-automatic-delivery-failure-detection-gmail-bounce-monitoring)).
@@ -2522,6 +2521,14 @@ scoped to the requesting user.
 Both routes match the dashboard theme in light and dark, and remain usable with
 the sidebar open or collapsed; the People table collapses to stacked cards on
 narrow viewports.
+
+**LinkedIn connection notes**
+
+- In the company’s People table, the LinkedIn icon opens an editable popover for that person. Copy the text and choose **View profile** to paste and send the invitation manually. The 300-character limit includes the greeting. Check the person’s identity before sending. Sendloom validates the URL format. It cannot verify who owns the profile. Missing or malformed URLs use **Find profile** to search LinkedIn by name and company.
+- Email validity, suppression and availability never gate this control. Opening a note does not change email eligibility, selected contacts, exports, sequence enrollment or Discover people quotas.
+- Only opening the popover requests `POST /api/prospects/[id]/linkedin-note`. It requires the Discover feature flag, the existing authenticated AI permission and CSRF protection. The server checks both person and company ownership on each request. The client cannot supply arbitrary prompts. The OpenAI request uses only the stored job title (or saved role group) and company name, with storage disabled. It uses the existing `PROSPECT_AI_ENABLED`, `OPENAI_API_KEY` and `PROSPECT_AI_MODEL` settings.
+- Redis stores the validated, greeting-free response for 30 days under `discover:linkedin-note:v1:<digest>`. The digest includes the account, company ID and name, normalized job title and model. A 20-second Redis lock coalesces simultaneous requests. Cache hits bypass the generation limit of 20 per user per minute. No new migration, queue, cron or environment variable is required.
+- The browser adds the given name if available. Edits stay in the current row while it is mounted and never change another person’s suggestion. **Reset note** restores the suggestion. When generation is unavailable or its output is unusable, the card offers a local **Starter note**. Local drafts are never written to the shared role cache.
 
 ## 24. Dashboard Help System (in-app guided tours)
 

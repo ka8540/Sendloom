@@ -280,8 +280,8 @@ export function discoverReadySteps(): ManualStep[] {
     },
     {
       id: "profile-link",
-      title: "Review the public profile",
-      body: "Open the person's public professional profile in a new tab before using the contact.",
+      title: "Connect on LinkedIn",
+      body: "Edit and copy a connection note, then open the profile to send it yourself. You can still connect if the email is invalid.",
       selector: sel("profile-link"),
       placement: "left",
       optional: true

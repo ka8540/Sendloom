@@ -1,0 +1,227 @@
+.position {
+  z-index: 5000;
+}
+.popup {
+  width: min(405px, calc(100vw - 24px));
+  max-height: min(calc(100dvh - 24px), var(--available-height));
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface-strong);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow:
+    0 16px 55px rgba(6, 19, 42, 0.2),
+    0 4px 14px rgba(6, 19, 42, 0.08);
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+.popup[data-starting-style],
+.popup[data-ending-style] {
+  opacity: 0;
+  transform: translateY(4px);
+}
+.heading,
+.actions,
+.meta,
+.meta span,
+.popup button,
+.actions a,
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.heading {
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 17px;
+  overflow-wrap: anywhere;
+}
+.title {
+  font: 700 17px/1.25 var(--font-display, var(--font-ui));
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+.subtitle,
+.hint,
+.loading,
+.meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.subtitle {
+  margin: 4px 0 0;
+  line-height: 1.45;
+}
+.logo {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  background: #0a66c2;
+  border-radius: 6px;
+  color: white;
+  flex: none;
+}
+.popup button,
+.actions a {
+  font-weight: 600;
+  cursor: pointer;
+  color: inherit;
+  justify-content: center;
+  border: 0;
+  background: none;
+  padding: 0;
+}
+.popup .close {
+  background: var(--surface-muted);
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  margin-left: auto;
+}
+.popup .close:hover,
+.popup .cancel:hover {
+  background: var(--surface-hover);
+}
+.hint {
+  margin: 0 0 14px;
+}
+.hint svg {
+  flex: none;
+}
+.field {
+  padding: 12px 14px;
+  background: var(--field-bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+/* Show focus on the note label without framing the editable text twice. */
+.field textarea:focus-visible {
+  box-shadow: none;
+}
+.field:has(textarea:focus-visible) .meta:first-child > span {
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+@media (forced-colors: active) {
+  .field textarea:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+.meta,
+.actions {
+  justify-content: space-between;
+}
+.meta {
+  font-weight: 550;
+  min-height: 20px;
+}
+.meta .copy {
+  color: var(--accent-strong);
+  font-size: 13px;
+}
+.meta button:hover {
+  text-decoration: underline;
+}
+.meta button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.field textarea,
+.loading {
+  display: block;
+  border: 0;
+  outline: none;
+  padding: 0;
+  margin: 9px 0 6px;
+  width: 100%;
+  min-height: 112px;
+  font-size: 14px;
+  line-height: 1.6;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  field-sizing: content;
+}
+.loading {
+  color: var(--muted);
+}
+.count {
+  margin-left: auto;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+.actions {
+  margin-top: 17px;
+}
+.actions a,
+.actions .cancel {
+  height: 40px;
+  font-size: 13px;
+  padding: 0 18px;
+  border-radius: 24px;
+  white-space: nowrap;
+}
+.actions .cancel {
+  border: 1px solid var(--line);
+}
+.actions a {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+.actions a:hover {
+  filter: brightness(1.06);
+  box-shadow: 0 4px 14px var(--accent-soft);
+}
+@media (max-width: 440px) {
+  .popup {
+    padding: 16px;
+  }
+  .title {
+    font-size: 16px;
+  }
+  .logo {
+    display: none;
+  }
+  .actions a,
+  .actions .cancel {
+    padding: 0 14px;
+  }
+  .field textarea {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .popup {
+    transition: none;
+  }
+}
+
+.arrow {
+  width: 12px;
+  height: 12px;
+  position: absolute;
+  z-index: 1;
+  transform: rotate(45deg);
+  background: var(--surface-strong);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-right: 0;
+}
+.arrow[data-side="bottom"] {
+  top: -5px;
+}
+.arrow[data-side="top"] {
+  bottom: -5px;
+  transform: rotate(225deg);
+}
+.arrow[data-uncentered] {
+  display: none;
+}
