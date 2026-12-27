@@ -19,6 +19,8 @@ vi.mock("@/lib/google", () => ({
   refreshGoogleAccessToken: vi.fn()
 }));
 
+import { listHtmlToText } from "@/lib/template-list-text";
+import { renderTemplateContent } from "@/lib/templates";
 import { refreshGoogleAccessToken } from "@/lib/google";
 import { getGmailSendFailureDiagnostic } from "@/lib/gmail-errors";
 import {
@@ -37,6 +39,28 @@ describe("gmail provider", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     global.fetch = vi.fn();
+  });
+
+  it("keeps pasted lists in the raw message handed to Gmail", async () => {
+    refreshGoogleAccessTokenMock.mockResolvedValue({
+      access_token: "access-token",
+      expires_in: 3600,
+      token_type: "Bearer"
+    });
+    vi.mocked(global.fetch).mockResolvedValue(Response.json({ id: "gmail-message-id" }));
+
+    const source = "<ul><li>One</li></ul><ol><li>Two</li></ol>";
+    const body = listHtmlToText(source)!;
+    await sendEmail({
+      from: "sender@example.com",
+      to: "recipient@example.com",
+      subject: "Lists",
+      html: renderTemplateContent("PLAIN_TEXT", body),
+      sender: { fromEmail: "sender@example.com", oauthRefreshToken: "refresh-token" }
+    });
+
+    const payload = JSON.parse(String(vi.mocked(global.fetch).mock.calls[0][1]?.body));
+    expect(Buffer.from(payload.raw, "base64url").toString("utf8")).toContain(source);
   });
 
   it("sends mail through the Gmail API with a base64url-encoded raw message", async () => {

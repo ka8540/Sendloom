@@ -357,7 +357,8 @@ Important routes:
 
 Production notes:
 
-- Plain-text rendering preserves paragraphs, unordered lists, and ordered lists.
+- Paste a formatted list into the plain-text email body using normal paste. Sendloom reads the clipboard's HTML list structure and inserts editable bullets and numbers. The preview and outgoing email preserve nested lists, starting numbers and numbering gaps. Switching from HTML to plain text also keeps those markers.
+- Plain-text paste works with explicit markers such as `• `, `- `, `* ` and `1. `. Source fonts, colors and custom bullet artwork do not transfer to a plain-text template. If a saved draft has already lost its markers, paste the original list again or add the markers manually and check Preview before saving.
 - JSON templates are validated as JSON and rendered into email HTML from structured values.
 - Preview HTML is sanitized with `sanitize-html`.
 - AI enhancement uses OpenAI Responses API when `OPENAI_API_KEY` is configured.
