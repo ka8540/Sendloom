@@ -17,7 +17,7 @@
   /* Shared column template so the header row and data rows stay aligned.
      The board is a size container: the sidebar makes viewport width a bad
      proxy for available space, so columns collapse on container width. */
-  --seq-cols: minmax(0, 1.8fr) 7.5rem 8rem 5.8rem minmax(4.5rem, 0.8fr) 10rem;
+  --seq-cols: minmax(0, 1.8fr) 7.5rem 8rem 5.8rem minmax(5.75rem, 0.8fr) 10rem;
   --seq-actions: 5.2rem;
 
   container-type: inline-size;
@@ -378,7 +378,8 @@
   border-color: color-mix(in srgb, var(--accent) 46%, var(--line));
 }
 
-.rowLink {
+.rowBody {
+  position: relative;
   display: grid;
   grid-template-columns: var(--seq-cols);
   align-items: center;
@@ -390,12 +391,22 @@
   border-radius: inherit;
 }
 
+/* Stretch the sequence link across the row without nesting the progress button inside it. */
+.rowLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+}
+
 .rowLink:focus-visible {
   outline: 2px solid var(--field-focus);
   outline-offset: -2px;
 }
 
-.rowIdentity {
+.rowLink {
+  color: inherit;
+  text-decoration: none;
   display: flex;
   align-items: center;
   gap: 0.7rem;
@@ -541,6 +552,81 @@
   border-radius: inherit;
   background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #8bdcb9));
 }
+
+/* Both stages share the existing progress column and row height. */
+.stageTrigger {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.32rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 0.32rem 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.stageTrigger .rowProgressValue {
+  font-size: 0.8rem;
+}
+
+.rowTrack[data-tone="paused"] .rowTrackFill,
+.rowTrack[data-tone="warning"] .rowTrackFill {
+  background: var(--warning);
+}
+
+.rowTrack[data-tone="inactive"] .rowTrackFill {
+  background: var(--muted);
+}
+
+.stagePosition {
+  z-index: 1000;
+}
+
+.stagePopup {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.75rem 0.85rem;
+  color: #f4f8ff;
+  background: #192536;
+  border-radius: 12px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%), inset 0 0 0 1px rgb(255 255 255 / 12%);
+  max-width: calc(100vw - 20px);
+}
+
+.stageArrow {
+  width: 0.6rem;
+  height: 0.6rem;
+  transform: rotate(45deg);
+  background: inherit;
+}
+
+.stageArrow[data-side="top"] { bottom: -0.25rem; }
+.stageArrow[data-side="bottom"] { top: -0.25rem; }
+
+.stageStatus {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.stageStatus span:last-child {
+  margin-left: 1rem;
+  font-weight: 500;
+  color: #c2cede;
+  text-align: right;
+}
+
+.stageStatus svg { color: #bdcadc; }
+.stageStatus[data-tone="finished"] svg,
+.stageStatus[data-tone="active"] svg { color: #79e3b5; }
+.stageStatus[data-tone="paused"] svg,
+.stageStatus[data-tone="warning"] svg { color: #ffc16c; }
 
 .rowPerformance {
   display: flex;
@@ -734,8 +820,9 @@
    stacked cards (min-width: 0 all the way down so nothing widens the page). */
 
 @container (max-width: 64rem) {
-  .dashboard {
-    --seq-cols: minmax(0, 1.8fr) 7.5rem minmax(4.5rem, 0.8fr) 10rem;
+  .tableHead,
+  .rowBody {
+    --seq-cols: minmax(0, 1.8fr) 7.5rem minmax(5.75rem, 0.8fr) 10rem;
   }
 
   .rowState,
@@ -790,7 +877,7 @@
     display: none;
   }
 
-  .rowLink {
+  .rowBody {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.7rem;
     padding: 0.9rem 1rem 0.45rem;

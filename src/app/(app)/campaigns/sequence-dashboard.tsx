@@ -6,6 +6,7 @@
 // state, created date, progress, and mini performance metrics. Deeper
 // analysis lives on the detail page.
 
+import { Popover } from "@base-ui/react/popover";
 import Link from "next/link";
 import type { Route } from "next";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -21,7 +22,12 @@ import {
   type KeyboardEvent
 } from "react";
 import {
+  AlertCircle,
   Check,
+  Clock,
+  Minus,
+  Pause,
+  Send,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -49,6 +55,7 @@ import {
   paginateSequenceItems,
   primarySequenceTone,
   type SequenceFilterId,
+  type SequenceStage,
   type SequenceListItem
 } from "@/lib/sequence-dashboard";
 import {
@@ -235,6 +242,75 @@ function ToolbarSelect({
   );
 }
 
+const stageIcons = {
+  finished: Check,
+  active: Send,
+  waiting: Clock,
+  paused: Pause,
+  warning: AlertCircle,
+  inactive: Minus
+};
+
+function StageStatus({ name, stage }: { name: string; stage: SequenceStage }) {
+  const Icon = stageIcons[stage.tone];
+  return (
+    <div className={styles.stageStatus} data-tone={stage.tone}>
+      <Icon size={14} aria-hidden="true" />
+      <span>{name}</span>
+      <span>{stage.label}</span>
+    </div>
+  );
+}
+
+function ProgressStrip({ percent, tone }: { percent: number; tone?: SequenceStage["tone"] }) {
+  return (
+    <span className={styles.rowTrack} data-tone={tone} aria-hidden="true">
+      <span className={styles.rowTrackFill} style={{ width: `${percent}%` }} />
+    </span>
+  );
+}
+
+function SequenceProgress({ item }: { item: SequenceListItem }) {
+  if (!item.stages) {
+    return (
+      <span className={styles.rowProgress}>
+        <span className={styles.rowProgressValue}>{item.progressPercent}%</span>
+        <ProgressStrip percent={item.progressPercent} />
+      </span>
+    );
+  }
+
+  const { initial, followUp } = item.stages;
+  const description = `Initial email: ${initial.label}, ${initial.percent}%. Follow-up 1: ${followUp.label}, ${followUp.percent}%.`;
+  return (
+    <Popover.Root>
+      <Popover.Trigger
+        type="button"
+        openOnHover
+        delay={120}
+        className={styles.stageTrigger}
+        aria-label={`${item.name} progress. ${description}`}
+      >
+        {[initial, followUp].map((stage, index) => (
+          <span className={styles.rowProgress} key={index}>
+            <span className={styles.rowProgressValue}>{stage.percent}%</span>
+            <ProgressStrip percent={stage.percent} tone={stage.tone} />
+          </span>
+        ))}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="top" sideOffset={8} collisionPadding={10} className={styles.stagePosition}>
+          <Popover.Popup className={styles.stagePopup} initialFocus={false} aria-label="Sequence progress">
+            <Popover.Arrow className={styles.stageArrow} />
+            <StageStatus name="Initial email" stage={initial} />
+            <StageStatus name="Follow-up 1" stage={followUp} />
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
 function SequenceRow({ item, returnTo }: { item: SequenceListItem; returnTo: string }) {
   const tone = primarySequenceTone(item);
   const openRate = getSequenceOpenRatePercent(item);
@@ -243,12 +319,12 @@ function SequenceRow({ item, returnTo }: { item: SequenceListItem; returnTo: str
 
   return (
     <li className={styles.row} data-tone={tone}>
-      <Link
-        href={detailHref}
-        className={styles.rowLink}
-        aria-label={`Open sequence ${item.name}`}
-      >
-        <span className={styles.rowIdentity}>
+      <div className={styles.rowBody}>
+        <Link
+          href={detailHref}
+          className={styles.rowLink}
+          aria-label={`Open sequence ${item.name}`}
+        >
           <span className={styles.rowDot} data-tone={tone} aria-hidden="true" />
           <span className={styles.rowTitleBlock}>
             <span className={styles.rowName} title={item.name}>
@@ -259,7 +335,7 @@ function SequenceRow({ item, returnTo }: { item: SequenceListItem; returnTo: str
               {item.senderEmail}
             </span>
           </span>
-        </span>
+        </Link>
 
         <span className={styles.rowStatus} data-tone={tone}>
           {SEQUENCE_TONE_LABELS[tone]}
@@ -275,12 +351,7 @@ function SequenceRow({ item, returnTo }: { item: SequenceListItem; returnTo: str
           {formatRelativeTime(createdDate)}
         </span>
 
-        <span className={styles.rowProgress}>
-          <span className={styles.rowProgressValue}>{item.progressPercent}%</span>
-          <span className={styles.rowTrack} aria-hidden="true">
-            <span className={styles.rowTrackFill} style={{ width: `${item.progressPercent}%` }} />
-          </span>
-        </span>
+        <SequenceProgress item={item} />
 
         <span className={styles.rowPerformance}>
           <span
@@ -311,7 +382,7 @@ function SequenceRow({ item, returnTo }: { item: SequenceListItem; returnTo: str
             {formatCount(item.repliedCount)}
           </span>
         </span>
-      </Link>
+      </div>
 
       <span className={styles.rowActions}>
         <CampaignCardActions
