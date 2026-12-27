@@ -1,6 +1,7 @@
 import sanitizeHtml from "sanitize-html";
 
 import { buildTemplateFieldLookup, normalizeTemplateFieldName } from "@/lib/template-fields";
+import { listHtmlToText } from "@/lib/template-list-text";
 import type { MergeVariables } from "@/lib/types";
 
 export const TEMPLATE_FORMATS = ["PLAIN_TEXT", "HTML", "JSON"] as const;
@@ -8,8 +9,8 @@ export const TEMPLATE_FORMATS = ["PLAIN_TEXT", "HTML", "JSON"] as const;
 export type TemplateFormat = (typeof TEMPLATE_FORMATS)[number];
 
 const VARIABLE_PATTERN = /{{\s*([a-zA-Z0-9_]+)\s*}}/g;
-const UNORDERED_LIST_ITEM_PATTERN = /^(?:[-*]|\u2022)\s+(.+)$/;
-const ORDERED_LIST_ITEM_PATTERN = /^\d+(?:[.)]|-)\s+(.+)$/;
+const UNORDERED_LIST_ITEM_PATTERN = /^[-*•◦▪‣●·]\s+(.+)$/;
+const ORDERED_LIST_ITEM_PATTERN = /^(-?\d{1,9})[.)-]\s+(.+)$/;
 const TEMPLATE_PREVIEW_SAMPLE_VALUES: Record<string, string> = {
   company: "Acme",
   email: "alex@example.com",
@@ -34,15 +35,12 @@ const DEFAULT_JSON_TEMPLATE = {
   signoff: "Best,\n{{name}}"
 };
 
-type PlainTextBlock =
-  | {
-      type: "paragraph";
-      lines: string[];
-    }
-  | {
-      type: "ul" | "ol";
-      items: string[];
-    };
+type TextList = {
+  type: "ul" | "ol";
+  items: { number?: number; content: (string | TextList)[] }[];
+};
+
+type PlainTextBlock = { type: "paragraph"; lines: string[] } | TextList;
 
 function escapeHtml(input: string) {
   return input
@@ -140,7 +138,8 @@ function parseListItem(line: string) {
   if (orderedMatch) {
     return {
       type: "ol" as const,
-      content: orderedMatch[1].trim()
+      number: Number(orderedMatch[1]),
+      content: orderedMatch[2].trim()
     };
   }
 
@@ -149,84 +148,77 @@ function parseListItem(line: string) {
 
 function parsePlainTextBlocks(input: string): PlainTextBlock[] {
   const blocks: PlainTextBlock[] = [];
-  const lines = normalizeLineEndings(input).split("\n");
-  let paragraphLines: string[] = [];
-  let listType: "ul" | "ol" | null = null;
-  let listItems: string[] = [];
+  const stack: { indent: number; list: TextList }[] = [];
+  let paragraph: string[] | undefined;
 
-  function flushParagraph() {
-    const nextLines = paragraphLines.map((line) => line.trimEnd()).filter((line) => line.trim());
-    if (nextLines.length) {
-      blocks.push({
-        type: "paragraph",
-        lines: nextLines
-      });
-    }
-    paragraphLines = [];
-  }
-
-  function flushList() {
-    const nextItems = listItems.map((item) => item.trim()).filter(Boolean);
-    if (listType && nextItems.length) {
-      blocks.push({
-        type: listType,
-        items: nextItems
-      });
-    }
-    listType = null;
-    listItems = [];
-  }
-
-  for (const rawLine of lines) {
-    const line = rawLine.trimEnd();
+  for (const line of normalizeLineEndings(input).split("\n")) {
     const trimmed = line.trim();
-
     if (!trimmed) {
-      flushParagraph();
-      flushList();
+      stack.length = 0;
+      paragraph = undefined;
       continue;
     }
 
-    const listItem = parseListItem(trimmed);
-    if (listItem) {
-      flushParagraph();
+    const indent = line.slice(0, line.search(/\S/)).replace(/\t/g, "  ").length;
+    const item = parseListItem(trimmed);
+    if (item) {
+      paragraph = undefined;
+      while (stack.length && stack[stack.length - 1].indent > indent) stack.pop();
+      const current = stack.at(-1);
+      if (current?.indent === indent && current.list.type !== item.type) stack.pop();
 
-      if (listType && listType !== listItem.type) {
-        flushList();
+      // Bound nesting even for arbitrary text from merge fields.
+      const level = stack.at(-1);
+      let list = level?.list;
+      if (!list || (level?.indent !== indent && stack.length < 32)) {
+        const parent = list?.items.at(-1);
+        list = { type: item.type, items: [] };
+        if (parent) parent.content.push(list);
+        else blocks.push(list);
+        stack.push({ indent, list });
       }
-
-      listType = listItem.type;
-      listItems.push(listItem.content);
+      list.items.push({ number: item.number, content: [item.content] });
       continue;
     }
 
-    if (listType && listItems.length && /^\s+/.test(rawLine)) {
-      const nextItem = `${listItems[listItems.length - 1]}\n${trimmed}`;
-      listItems[listItems.length - 1] = nextItem;
+    // A continuation can belong to a parent after an indented child list.
+    while (stack.length && stack[stack.length - 1].indent >= indent) stack.pop();
+    const parent = stack.at(-1)?.list.items.at(-1);
+    if (parent) {
+      parent.content.push(trimmed);
       continue;
     }
 
-    flushList();
-    paragraphLines.push(trimmed);
+    if (!paragraph) {
+      paragraph = [];
+      blocks.push({ type: "paragraph", lines: paragraph });
+    }
+    paragraph.push(trimmed);
   }
-
-  flushParagraph();
-  flushList();
 
   return blocks;
 }
 
+function renderList(list: TextList): string {
+  const start = list.items[0].number ?? 1;
+  const startAttr = start === 1 ? "" : ` start="${start}"`;
+  const items = list.items.map((item, index) => {
+    const previous = list.items[index - 1]?.number;
+    const jumped = item.number !== undefined && previous !== undefined && item.number !== previous + 1;
+    const value = jumped ? ` value="${item.number}"` : "";
+    const content = item.content.map((part, i) => {
+      if (typeof part !== "string") return renderList(part);
+      const separator = typeof item.content[i - 1] === "string" ? "<br />" : "";
+      return separator + escapeHtml(part);
+    });
+    return `<li${value}>${content.join("")}</li>`;
+  });
+  return `<${list.type}${startAttr}>${items.join("")}</${list.type}>`;
+}
+
 function renderPlainTextContent(input: string) {
   return parsePlainTextBlocks(input)
-    .map((block) => {
-      if (block.type === "paragraph") {
-        return `<p>${renderPlainTextLines(block.lines)}</p>`;
-      }
-
-      const items = block.items.map((item) => `<li>${renderPlainTextLines(item.split("\n"))}</li>`).join("");
-      return items ? `<${block.type}>${items}</${block.type}>` : "";
-    })
-    .filter(Boolean)
+    .map((block) => block.type === "paragraph" ? `<p>${renderPlainTextLines(block.lines)}</p>` : renderList(block))
     .join("");
 }
 
@@ -442,7 +434,7 @@ export function templateContentToPlainText(format: TemplateFormat, input: string
   }
 
   if (format === "HTML") {
-    return stripHtml(input);
+    return listHtmlToText(input) ?? stripHtml(input);
   }
 
   if (format === "JSON") {
@@ -519,6 +511,8 @@ export function sanitizeTemplatePreview(html: string) {
     allowedTags: sanitizeHtml.defaults.allowedTags.concat(["img"]),
     allowedAttributes: {
       ...sanitizeHtml.defaults.allowedAttributes,
+      ol: ["start", "reversed"],
+      li: ["value"],
       a: ["href", "target", "rel"],
       img: ["src", "alt", "width", "height"]
     }

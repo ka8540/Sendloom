@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -24,6 +24,7 @@ import {
   OtpVerificationForm,
   type OtpChallengeMetadata
 } from "@/components/otp-verification-form";
+import { listHtmlToText } from "@/lib/template-list-text";
 import { analyzeSpam, type SpamAnalysis } from "@/lib/spam-analysis";
 import {
   buildTemplatePreviewPayload,
@@ -670,6 +671,32 @@ export function TemplateForm({ initialTemplate = null, value, onChange, onSaved,
     resetTemplateAssistState();
   }, [controlled, initialTemplate?.id]);
 
+  function updateBody(htmlBody: string) {
+    setEnhanceError((current) => ({ ...current, body: undefined }));
+    setSpamAnalysis(null);
+    updateFields((current) => ({ ...current, htmlBody }));
+  }
+
+  function pasteBody(event: ClipboardEvent<HTMLTextAreaElement>) {
+    if (fields.format !== "PLAIN_TEXT") return;
+    const text = listHtmlToText(event.clipboardData.getData("text/html"));
+    if (!text) return;
+
+    const field = event.currentTarget;
+    const before = field.value.slice(0, field.selectionStart);
+    const after = field.value.slice(field.selectionEnd);
+    const prefix = before && !before.endsWith("\n") && /^(•|-?\d+\.) /.test(text) ? "\n" : "";
+    const suffix = after && !after.startsWith("\n") && /(?:^|\n) *(•|-?\d+\.) [^\n]+$/.test(text) ? "\n" : "";
+    const insertion = prefix + text + suffix;
+
+    event.preventDefault();
+    // Native insertText keeps paste undoable and fires the normal input event.
+    if (!document.execCommand?.("insertText", false, insertion)) {
+      field.setRangeText(insertion, field.selectionStart, field.selectionEnd, "end");
+      updateBody(field.value);
+    }
+  }
+
   async function enhanceText(fieldType: EnhanceField, currentText: string) {
     setEnhanceError((current) => ({
       ...current,
@@ -994,11 +1021,8 @@ export function TemplateForm({ initialTemplate = null, value, onChange, onSaved,
                 name="htmlBody"
                 value={fields.htmlBody}
                 placeholder={getTemplateBodyPlaceholder(fields.format)}
-                onChange={(event) => {
-                  setEnhanceError((current) => ({ ...current, body: undefined }));
-                  setSpamAnalysis(null);
-                  updateFields((current) => ({ ...current, htmlBody: event.target.value }));
-                }}
+                onPaste={pasteBody}
+                onChange={(event) => updateBody(event.currentTarget.value)}
                 className={highlightedField === "body" ? "field-enhanced" : undefined}
                 required
               />
