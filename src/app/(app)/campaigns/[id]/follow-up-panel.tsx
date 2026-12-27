@@ -2,7 +2,7 @@
 
 import { CheckCheck, CircleMinus, Clock3, Reply, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
-import { delayLabel } from "@/lib/follow-up-delay";
+import { followUpTimingLabel } from "@/lib/follow-up-delay";
 import type { FollowUpSummary } from "@/services/follow-ups";
 import styles from "./follow-up-panel.module.css";
 
@@ -73,7 +73,7 @@ export function FollowUpPanel({ campaignId, runId, initial, paused, active }: Pr
         </span>
         <div>
           <h2>Follow-up</h2>
-          <small>{data.delayMinutes && delayLabel(data.delayMinutes) + " after each send · "}Same thread</small>
+          <small>{data.delayMinutes && followUpTimingLabel(data.delayMinutes, data.sendTime, data.timeZone) + " · "}Same thread</small>
         </div>
         <strong className={styles.badge} data-done={status === "Completed"}>
           {status}

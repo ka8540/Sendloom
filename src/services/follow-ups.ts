@@ -129,7 +129,7 @@ export async function scheduleFollowUp(key: FollowUpKey, input: z.infer<typeof f
 export async function followUpSummary(key: FollowUpKey) {
   const plan = await prisma.sequenceFollowUp.findFirst({
     where: { runId: key.runId, userId: key.userId, run: { campaignId: key.campaignId, campaign: { userId: key.userId } } },
-    select: { scheduledFor: true, body: true, delayMinutes: true, templateName: true }
+    select: { scheduledFor: true, body: true, delayMinutes: true, sendTime: true, timeZone: true, templateName: true }
   });
   if (!plan) {
     const { audience, sender } = await followUpAudience(key);
@@ -140,7 +140,7 @@ export async function followUpSummary(key: FollowUpKey) {
   });
   const count = (status: typeof groups[number]["status"]) => groups.find(group => group.status === status)?._count ?? 0;
   return { scheduled: true as const, body: plan.body.replace(/\s+/g, " ").slice(0, 500),
-    delayMinutes: plan.delayMinutes, templateName: plan.templateName,
+    delayMinutes: plan.delayMinutes, sendTime: plan.sendTime, timeZone: plan.timeZone, templateName: plan.templateName,
     lastSent: groups.find(group => group.status === "SENT")?._max.updatedAt?.toISOString(),
     nextDue: groups.find(group => group.status === "PENDING")?._min.dueAt?.toISOString(), scheduledFor: plan.scheduledFor.toISOString(),
     sent: count("SENT"), skipped: count("SKIPPED"), pending: count("PENDING"), sending: count("SUBMITTING"),

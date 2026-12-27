@@ -52,6 +52,24 @@ describe("automatic replies", () => {
     expect(renderFollowUp(template, { name: "Sam" })).toContain("Hi Sam");
     expect(renderFollowUp(template, {})).toBeNull();
   });
+  it("rejects an invalid clock before creating a plan", async () => {
+    await expect(snapshotFollowUp({} as Prisma.TransactionClient, "me", { oauthScope: "read" }, {
+      templateId: "follow", delayMinutes: 1440, sendTime: "25:00:00", timeZone: "UTC"
+    })).rejects.toThrow("valid follow-up time");
+  });
+
+  it("uses the run's saved time on the recipient's next local date", async () => {
+    const createMany = vi.fn();
+    const tx = {
+      sequenceFollowUp: { findUnique: async () => ({ delayMinutes: 1440, sendTime: "09:30:05", timeZone: "America/Phoenix" }) },
+      followUpDelivery: { createMany }
+    } as unknown as Prisma.TransactionClient;
+    const job = { campaignRunId: "run", id: "a", recipientEmail: "a@example.org", followUpHtml: "Hi" } as RecipientJob;
+    await queueConfirmedReply(tx, job, "one", new Date("2026-12-27T05:00:00Z"));
+    expect(createMany.mock.calls[0][0]).toMatchObject({
+      skipDuplicates: true, data: [{ dueAt: new Date("2026-12-27T16:30:05Z"), originalMessageId: "one" }]
+    });
+  });
   it("starts a separate clock per confirmation without overwriting a previous delivery", async () => {
     const createMany = vi.fn();
     const tx = {

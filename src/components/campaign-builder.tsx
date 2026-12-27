@@ -21,7 +21,8 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { FollowTimer } from "./follow-up-timer";
-import { delayLabel, DEFAULT_FOLLOW_UP_DAYS, MINUTES_PER_DAY } from "@/lib/follow-up-delay";
+import { followUpTimingLabel, DEFAULT_FOLLOW_UP_DAYS, MINUTES_PER_DAY } from "@/lib/follow-up-delay";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { useErrorToast, useErrorToastEffect } from "@/components/error-toast-provider";
@@ -133,6 +134,7 @@ export function CampaignBuilder(props: {
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [followId, setFollowId] = useState("");
   const [followEnabled, setFollowEnabled] = useState(false);
+  const [followTime, setFollowTime] = useState("");
   const [followDays, setFollowDays] = useState<number>(DEFAULT_FOLLOW_UP_DAYS);
   const delayMinutes = followDays * MINUTES_PER_DAY;
   const followTemplate = props.templates.find(template => template.id === followId);
@@ -475,6 +477,7 @@ export function CampaignBuilder(props: {
         {followEnabled && followTemplate ? <>
           <input type="hidden" name="followUpTemplateId" value={followTemplate.id} />
           <input type="hidden" name="followUpDelayMinutes" value={delayMinutes} />
+          {followTime && <input type="hidden" name="followUpSendTime" value={followTime} />}
         </> : null}
         <input type="hidden" name="senderProfileId" value={selectedSenderId} />
         <input type="hidden" name="scheduleType" value={scheduleType} />
@@ -689,7 +692,7 @@ export function CampaignBuilder(props: {
                 ) : null}
 
                 <div className={styles.stepActions}>
-                  <a className={`button secondary ${styles.secondaryAction}`} href="/sequences">Cancel</a>
+                  <Link className={`button secondary ${styles.secondaryAction}`} href="/sequences">Cancel</Link>
                   <button
                     className={`button ${styles.primaryAction}`}
                     type="button"
@@ -848,7 +851,8 @@ export function CampaignBuilder(props: {
                 ) : null}
 
                 <FollowTimer enabled={followEnabled} setEnabled={setFollowEnabled}
-                  days={followDays} setDays={setFollowDays} />
+                  days={followDays} setDays={setFollowDays}
+                  sendTime={followTime} setSendTime={setFollowTime} timeZone={selectedTimeZone} />
                 {followEnabled && !followTemplate ? (
                   <button type="button" className={styles.inlineAction} onClick={() => changeStep(1)}>
                     Choose a follow-up template in Message
@@ -946,7 +950,7 @@ export function CampaignBuilder(props: {
                   <div><dt>Audience</dt><dd>{selectedImport?.label} · {contactCountFormatter.format(selectedImport?.rowCount ?? 0)} contacts</dd></div>
                   <div><dt>Template</dt><dd>{selectedTemplate?.label} · {selectedTemplate?.formatLabel}</dd></div>
                   {followEnabled && followTemplate ? (
-                    <div><dt>Follow-up</dt><dd>{followTemplate.label} · {delayLabel(delayMinutes)} after each send</dd></div>
+                    <div><dt>Follow-up</dt><dd>{followTemplate.label} · {followUpTimingLabel(delayMinutes, followTime, selectedTimeZone)}</dd></div>
                   ) : null}
                   <div><dt>Sender email</dt><dd>{selectedSender?.email ?? "Connect a Gmail sender"}</dd></div>
                   <div><dt>Timing</dt><dd>{timingSummary}</dd></div>

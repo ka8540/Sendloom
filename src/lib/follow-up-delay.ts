@@ -25,3 +25,16 @@ export function delayLabel(minutes: number) {
     (amount === 1 ? "" : "s")
   );
 }
+
+export function formatFollowUpTime(time: string) {
+  const [hour, minute, second] = time.split(":");
+  const h = Number(hour);
+  return String(h % 12 || 12).padStart(2, "0") + ":" + minute + ":" + second + (h >= 12 ? " PM" : " AM");
+}
+
+export function followUpTimingLabel(minutes: number, sendTime?: string | null, timeZone?: string | null) {
+  const delay = delayLabel(minutes);
+  return sendTime && timeZone
+    ? delay + " later at " + formatFollowUpTime(sendTime) + " (" + timeZone.replaceAll("_", " ") + ")"
+    : delay + " after each send";
+}
