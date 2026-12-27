@@ -1,5 +1,5 @@
 import type { Route } from "next";
-import type { ImportStatus, RunStatus } from "@prisma/client";
+import type { ImportStatus, RecipientJobStatus, RunStatus } from "@prisma/client";
 
 import { formatCompactNumber, formatRelativeTime, humanizeEnum } from "@/components/dashboard/formatters";
 import type { ActivityItem } from "@/components/dashboard/types";
@@ -19,6 +19,9 @@ export type RecentRunInput = {
   id: string;
   status: RunStatus;
   sentCount: number;
+  openedCount?: number;
+  clickedCount?: number;
+  countsByStatus?: Partial<Record<RecipientJobStatus, number>>;
   failedCount: number;
   suppressedCount: number;
   invalidCount: number;
@@ -119,16 +122,9 @@ function metadataNumber(meta: Record<string, unknown>, key: string): number {
 
 function buildRunItems(recentRuns: RecentRunInput[]): SortableActivityItem[] {
   return recentRuns.map((run) => {
-    const dispositionCounts = summarizeOverviewRun({
-      recipientJobs: run.recipientJobs,
-      totalRecipients: run.totalRecipients,
-      sentCount: run.sentCount,
-      failedCount: run.failedCount,
-      suppressedCount: run.suppressedCount,
-      invalidCount: run.invalidCount
-    });
+    const dispositionCounts = summarizeOverviewRun(run);
     const hasActionableIssue = run.status === "FAILED" || dispositionCounts.needsAttention > 0;
-    const descriptionParts = [`${formatCompactNumber(run.sentCount)} sent`];
+    const descriptionParts = [`${formatCompactNumber(dispositionCounts.sent)} sent`];
     if (dispositionCounts.skipped > 0) {
       descriptionParts.push(`${formatCompactNumber(dispositionCounts.skipped)} skipped`);
     }

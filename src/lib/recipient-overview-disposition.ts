@@ -19,6 +19,8 @@ export type RecipientOverviewDispositionCounts = {
 
 type OverviewRunAggregateInput = {
   recipientJobs?: readonly RecipientOverviewInput[];
+  // When supplied, recipientJobs contains only exceptions requiring classification.
+  countsByStatus?: Partial<Record<"SENT" | "OPENED" | "CLICKED", number>>;
   totalRecipients: number;
   sentCount: number;
   openedCount?: number;
@@ -143,16 +145,14 @@ export function summarizeRecipientOverviewDispositions(
   return counts;
 }
 
-/**
- * Current runs pass recipientJobs and receive precise classifications. The
- * aggregate fallback is deliberately conservative for historical callers:
- * SUPPRESSED is explicitly skipped, while ambiguous INVALID/FAILED counts keep
- * their previous attention semantics instead of being blindly relabelled.
- */
+/** Combine grouped successes with classified exceptions, or use the saved run if no live rows remain. */
 export function summarizeOverviewRun(input: OverviewRunAggregateInput): RecipientOverviewDispositionCounts {
-  if (input.recipientJobs && (input.recipientJobs.length > 0 || input.totalRecipients === 0)) {
-    const detailed = summarizeRecipientOverviewDispositions(input.recipientJobs);
-    const sent = detailed.sent;
+  const counts = input.countsByStatus;
+  if (counts || (input.recipientJobs && (input.recipientJobs.length > 0 || input.totalRecipients === 0))) {
+    const detailed = summarizeRecipientOverviewDispositions(input.recipientJobs ?? []);
+    const sent = counts
+      ? (counts.SENT ?? 0) + (counts.OPENED ?? 0) + (counts.CLICKED ?? 0)
+      : detailed.sent;
     return {
       sent,
       skipped: detailed.skipped,

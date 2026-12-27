@@ -2657,15 +2657,6 @@ html[data-sidebar-collapsed="true"] .sidebar .theme-menu--footer .theme-menu__pa
   border-color: color-mix(in srgb, var(--accent) 20%, var(--line));
 }
 
-.saved-templates__search:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 44%, transparent);
-  box-shadow:
-    0 0 0 4px var(--accent-soft),
-    0 10px 26px color-mix(in srgb, var(--accent) 8%, transparent);
-  background: var(--surface);
-  color: var(--accent-strong);
-}
-
 .saved-templates__search svg {
   inline-size: 0.95rem;
   block-size: 0.95rem;
@@ -3329,11 +3320,18 @@ html[data-sidebar-collapsed="true"] .sidebar .theme-menu--footer .theme-menu__pa
   border-color: color-mix(in srgb, var(--accent) 20%, var(--line));
 }
 
+/* Keep a single focus indicator around the icon, input and clear action. */
+.saved-templates__search:focus-within,
 .imports-library__search:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
   background: var(--surface);
-  box-shadow: 0 0 0 4px var(--accent-soft);
   color: var(--accent-strong);
+}
+
+.saved-templates__search input:focus,
+.imports-library__search input:focus {
+  box-shadow: none;
 }
 
 .imports-library__search > svg {

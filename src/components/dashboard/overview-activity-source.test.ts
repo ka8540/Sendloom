@@ -57,8 +57,11 @@ describe("overview activity loader — feed structure is preserved", () => {
 
   it("classifies current sequence cards and activity from recipient state", () => {
     expect(LOADER).toContain("summarizeOverviewRun");
-    expect(LOADER).toMatch(/recipientJobs:\s*\{[\s\S]{0,180}status:\s*true,[\s\S]{0,180}metadata:\s*true/);
-    expect(LOADER).toContain("latestRunRecipients");
+    expect(LOADER).toContain("recentRuns.map((run) => run.id)");
+    expect(LOADER).toContain('by: ["campaignRunId", "status"]');
+    expect(LOADER).toMatch(/status: \{ in: OVERVIEW_OUTCOME_STATUSES \}[\s\S]{0,180}status:\s*true,[\s\S]{0,180}metadata:\s*true/);
+    expect(LOADER).toContain("countsByStatus: latestRunCounts.get(run.id)");
+    expect(LOADER).toContain("recipientJobs: latestRunRecipients.get(run.id)");
   });
 });
 
