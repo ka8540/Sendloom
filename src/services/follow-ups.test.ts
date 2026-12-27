@@ -14,7 +14,7 @@ vi.mock("@/services/bounces", () => ({ senderHasBounceReadScope: () => true }));
 import { cancelFollowUp, canFollowUp, followUpAudience, followUpInput, followUpTime, scheduleFollowUp } from "./follow-ups";
 
 const key = { userId: "owner", campaignId: "seq", runId: "r" };
-const input = { runId: key.runId, body: "Following up", scheduledFor: null };
+const input = { runId: key.runId, body: "Following up", delayDays: 3 };
 const sent = {
   id: "job", recipientEmail: "Amy@example.org", providerMessageId: "gmail", status: "SENT" as RecipientJobStatus,
   metadata: null, lastError: null, repliedAt: null, replyCount: 0, subject: "Original"
@@ -88,12 +88,14 @@ describe("sequence follow-ups", () => {
       expect(followUpInput.safeParse({ ...input, ...extra }).success).toBe(false);
     }
   });
-  it("supports immediate testing, future times and a server-controlled minimum", () => {
-    expect(followUpTime(null, now)).toEqual(now);
-    expect(followUpTime(null, now, 2).getTime()).toBe(now.getTime() + 120000);
-    expect(followUpTime("2030-04-01T13:00:00Z", now).getUTCHours()).toBe(13);
-    expect(() => followUpTime(now.toISOString(), now, 2)).toThrow();
-    expect(() => followUpTime("2026-01-01T00:00:00Z", now)).toThrow();
+  it("rejects immediate, fractional and out-of-window waits even through the direct API", () => {
+    for (const delayDays of [0, 1, 2.5, 11]) {
+      expect(followUpInput.safeParse({ ...input, delayDays }).success).toBe(false);
+      expect(() => followUpTime(delayDays, now)).toThrow();
+    }
+    expect(followUpInput.safeParse({ ...input, scheduledFor: null }).success).toBe(false);
+    expect(followUpTime(10, now).getTime()).toBe(now.getTime() + 10 * 86400000);
+    expect(() => followUpTime(2, now, 3000)).toThrow();
   });
   it("turns concurrent duplicate schedules into a conflict and scopes cancellation to pending deliveries", async () => {
     mocks.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("Duplicate", { code: "P2002", clientVersion: "test" }));

@@ -1,5 +1,6 @@
 import type { FollowUpDelivery, FollowUpStatus, Prisma } from "@prisma/client";
 
+import { MINUTES_PER_DAY, validDelay } from "@/lib/follow-up-delay";
 import { prisma } from "@/lib/db";
 import { reserveSendCapacity, releaseSendReservation } from "@/lib/daily-send-limit";
 import { UnsafeReplyThread } from "@/lib/gmail";
@@ -57,10 +58,24 @@ async function dispatch(item: Delivery) {
     const { sender, job } = await currentTarget(item);
     const initial = await prisma.sendLedger.findFirst({
       where: { recipientJobId, kind: "INITIAL", messageId: item.originalMessageId },
-      select: { senderProfileId: true, userId: true, threadId: true }
+      select: { senderProfileId: true, userId: true, threadId: true, sentAt: true }
     });
     if (initial && (initial.senderProfileId !== senderProfileId || initial.userId !== userId)) {
       throw new UnsafeReplyThread();
+    }
+    // Retry timestamps move. Always count elapsed days from the confirmed original.
+    const sentAt = initial?.sentAt?.getTime();
+    if (sentAt == null || !Number.isFinite(sentAt) ||
+        (followUp.delayMinutes != null && !validDelay(followUp.delayMinutes))) {
+      throw new UnsafeReplyThread();
+    }
+    const earliest = sentAt + (followUp.delayMinutes ?? 2 * MINUTES_PER_DAY) * minute;
+    // Include elapsed day ten so a queue wake a few seconds late still works.
+    const expires = sentAt + 11 * MINUTES_PER_DAY * minute;
+    if (Date.now() >= expires) throw new UnsafeReplyThread();
+    if (Date.now() < earliest) {
+      await defer(new Date(earliest), "WAITING");
+      return;
     }
     const reservation = await reserveSendCapacity(scope);
     if (!reservation.allowed) {
@@ -111,7 +126,7 @@ async function dispatch(item: Delivery) {
         const clear = await prisma.recipientJob.findFirst({
           where: { id: recipientJobId, ...eligible }, select: { id: true }
         });
-        if (!clear) throw new UnsafeReplyThread();
+        if (!clear || Date.now() >= expires) throw new UnsafeReplyThread();
         submitted = true;
       }
     });

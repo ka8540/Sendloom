@@ -2,7 +2,7 @@ import { startWake } from "@/services/follow-up-wakeup";
 import type { Prisma, RecipientJob } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
-import { delayLabel, validDelay } from "@/lib/follow-up-delay";
+import { validDelay } from "@/lib/follow-up-delay";
 import {
   extractTemplateVariables,
   renderTemplateContent,
@@ -25,7 +25,7 @@ export async function snapshotFollowUp(
 ): Promise<FollowUpSnapshot> {
   if (!validDelay(choice.delayMinutes) || choice.delayMinutes < env.FOLLOW_UP_MIN_DELAY_MINUTES) {
     throw new FollowUpError(
-      "Choose a valid follow-up delay of at least " + delayLabel(Math.max(1, env.FOLLOW_UP_MIN_DELAY_MINUTES)) + ".",
+      "Choose an allowed whole-day follow-up delay between two and ten days.",
       400
     );
   }

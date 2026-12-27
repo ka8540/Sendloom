@@ -36,7 +36,7 @@ describe("follow-up delivery worker", () => {
     m.finalCheck.mockResolvedValue({ id: "job" });
     m.list.mockResolvedValue([item]);
     m.update.mockResolvedValue({ count: 1 });
-    m.initial.mockResolvedValue({ senderProfileId: "sender", userId: "owner", threadId: "thread" });
+    m.initial.mockResolvedValue({ sentAt: new Date(Date.now() - 3 * 86400000), senderProfileId: "sender", userId: "owner", threadId: "thread" });
     m.audience.mockResolvedValue(target);
     m.reserve.mockResolvedValue({ allowed: true, reservationId: "slot" });
     m.pace.mockResolvedValue({ allowed: true });
@@ -47,8 +47,22 @@ describe("follow-up delivery worker", () => {
     });
   });
 
+  it.each([1, 11])("does not submit on elapsed day %i even if queued", async days => {
+    m.initial.mockResolvedValue({ senderProfileId: "sender", userId: "owner", sentAt: new Date(Date.now() - days * 86400000) });
+    await processDueFollowUps();
+    expect(m.reserve).not.toHaveBeenCalled();
+    expect(m.post).not.toHaveBeenCalled();
+    expect(m.update.mock.calls.at(-1)?.[0].data).toMatchObject(days === 1 ? { reason: "WAITING" } : { status: "SKIPPED" });
+  });
+
+  it("allows the final day after a delayed wake", async () => {
+    m.initial.mockResolvedValue({ senderProfileId: "sender", userId: "owner", sentAt: new Date(Date.now() - 10 * 86400000 - 5000) });
+    await processDueFollowUps();
+    expect(m.post).toHaveBeenCalledTimes(1);
+  });
+
   it("uses the personalized reply in the original thread and never submits a missing body", async () => {
-    const automatic = { ...item, followUp: { ...item.followUp, delayMinutes: 15 } };
+    const automatic = { ...item, followUp: { ...item.followUp, delayMinutes: 2880 } };
     m.list.mockResolvedValue([{ ...automatic, original: { followUpHtml: "<p>Hi Alex</p>" } }]);
     await processDueFollowUps();
     expect(m.send.mock.calls[0][0]).toMatchObject({

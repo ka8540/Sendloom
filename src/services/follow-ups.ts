@@ -1,3 +1,4 @@
+import { MINUTES_PER_DAY, validDelay } from "@/lib/follow-up-delay";
 import { Prisma, type RecipientJob } from "@prisma/client";
 import { z } from "zod";
 
@@ -11,7 +12,7 @@ export type FollowUpKey = { campaignId: string; userId: string; runId: string };
 export const followUpInput = z.object({
   runId: z.string().min(1),
   body: z.string().trim().min(1).max(5000),
-  scheduledFor: z.string().datetime().nullable()
+  delayDays: z.number().int().refine(days => validDelay(days * MINUTES_PER_DAY))
 }).strict();
 
 export class FollowUpError extends Error {
@@ -20,14 +21,12 @@ export class FollowUpError extends Error {
   }
 }
 
-export function followUpTime(value: string | null, now = new Date(), minimumMinutes = env.FOLLOW_UP_MIN_DELAY_MINUTES) {
-  const earliest = new Date(now.getTime() + minimumMinutes * 60000);
-  if (value === null) return earliest;
-  const requested = new Date(value);
-  if (!Number.isFinite(requested.getTime()) || requested < earliest) {
-    throw new FollowUpError("Choose a future time that meets the minimum delay.", 400);
+export function followUpTime(days: number, now = new Date(), minimumMinutes = env.FOLLOW_UP_MIN_DELAY_MINUTES) {
+  const minutes = days * MINUTES_PER_DAY;
+  if (!validDelay(minutes) || minutes < minimumMinutes) {
+    throw new FollowUpError("Choose an allowed whole-day follow-up delay between two and ten days.", 400);
   }
-  return requested;
+  return new Date(now.getTime() + minutes * 60000);
 }
 
 type Candidate = Pick<RecipientJob, "status" | "lastError" | "metadata" | "providerMessageId" |
@@ -109,7 +108,7 @@ export async function followUpAudience(key: FollowUpKey, jobId?: string, automat
 export async function scheduleFollowUp(key: FollowUpKey, input: z.infer<typeof followUpInput>) {
   const { sender, audience } = await followUpAudience(key);
   if (!audience.length) throw new FollowUpError("No eligible recipients remain.");
-  const scheduledFor = followUpTime(input.scheduledFor);
+  const scheduledFor = followUpTime(input.delayDays);
   try {
     await prisma.sequenceFollowUp.create({
       data: {
@@ -134,7 +133,7 @@ export async function followUpSummary(key: FollowUpKey) {
   });
   if (!plan) {
     const { audience, sender } = await followUpAudience(key);
-    return { scheduled: false as const, count: audience.length, from: sender.fromEmail, minimum: env.FOLLOW_UP_MIN_DELAY_MINUTES };
+    return { scheduled: false as const, count: audience.length, from: sender.fromEmail, minimum: Math.max(2 * MINUTES_PER_DAY, env.FOLLOW_UP_MIN_DELAY_MINUTES) };
   }
   const groups = await prisma.followUpDelivery.groupBy({
     by: ["status"], where: { runId: key.runId }, _count: true, _max: { updatedAt: true }, _min: { dueAt: true }

@@ -32,10 +32,10 @@ afterEach(() => {
 });
 
 describe("automatic replies", () => {
-  it("only accepts whole steps on the slider", () => {
-    for (const value of [1, 60, 120, 1440, 28 * 1440]) expect(validDelay(value)).toBe(true);
-    for (const value of [0, -1, 0.5, 61, 25 * 60, 29 * 1440]) expect(validDelay(value)).toBe(false);
-    expect([1, 120, 4320].map(delayLabel)).toEqual(["1 minute", "2 hours", "3 days"]);
+  it("accepts only whole days from two through ten", () => {
+    for (let days = 2; days <= 10; days++) expect(validDelay(days * 1440)).toBe(true);
+    for (const value of [0, -1, 0.5, 61, 1440, 25 * 60, 2881, 11 * 1440, 28 * 1440]) expect(validDelay(value)).toBe(false);
+    expect([1, 120, 4320].map(delayLabel)).toEqual(["1 minute", "2 hours", "three days"]);
   });
   it("requires mailbox access and snapshots only a template owned by the sequence owner", async () => {
     const findFirst = vi
@@ -43,7 +43,7 @@ describe("automatic replies", () => {
       .mockResolvedValueOnce(null)
       .mockResolvedValue({ name: "Check in", format: "PLAIN_TEXT", htmlBody: "Hi {{name}}", subject: "Ignored" });
     const tx = { template: { findFirst } } as unknown as Prisma.TransactionClient;
-    const choice = { templateId: "template", delayMinutes: 15 };
+    const choice = { templateId: "template", delayMinutes: 2880 };
     await expect(snapshotFollowUp(tx, "me", { oauthScope: null }, choice)).rejects.toThrow("Reconnect");
     await expect(snapshotFollowUp(tx, "me", { oauthScope: "read" }, choice)).rejects.toThrow("saved");
     expect(findFirst).toHaveBeenCalledWith({ where: { userId: "me", id: "template" } });
@@ -55,7 +55,7 @@ describe("automatic replies", () => {
   it("starts a separate clock per confirmation without overwriting a previous delivery", async () => {
     const createMany = vi.fn();
     const tx = {
-      sequenceFollowUp: { findUnique: async () => ({ delayMinutes: 15 }) },
+      sequenceFollowUp: { findUnique: async () => ({ delayMinutes: 2880 }) },
       followUpDelivery: { createMany }
     } as unknown as Prisma.TransactionClient;
     const job = {
@@ -73,11 +73,11 @@ describe("automatic replies", () => {
     );
     expect(createMany.mock.calls[0][0]).toMatchObject({
       skipDuplicates: true,
-      data: [{ email: "a@example.org", dueAt: new Date(900000), originalMessageId: "first" }]
+      data: [{ email: "a@example.org", dueAt: new Date(172800000), originalMessageId: "first" }]
     });
     expect(createMany.mock.calls[1][0]).toMatchObject({
       skipDuplicates: true,
-      data: [{ dueAt: new Date(910000), status: "SKIPPED" }]
+      data: [{ dueAt: new Date(172810000), status: "SKIPPED" }]
     });
   });
 });
@@ -87,14 +87,14 @@ const run = {
   campaign: {
     userId: "me",
     status: "COMPLETED",
-    templateSnapshot: { followUp: { delayMinutes: 5 } },
+    templateSnapshot: { followUp: { delayMinutes: 4320 } },
     senderProfile: { oauthRefreshToken: "fixture" }
   }
 };
 describe("background delivery", () => {
   it.each(["preview", "production"])("wakes %s without a tab and splits long waits", async (env) => {
     vi.stubEnv("VERCEL_ENV", env);
-    await startWake("run", new Date(Date.now() + 28 * 86400000));
+    await startWake("run", new Date(Date.now() + 10 * 86400000));
     expect(m.send).toHaveBeenCalledWith(
       "sendloom-follow-ups",
       { runId: "run" },

@@ -390,12 +390,12 @@ Sendloom records a **confirmed send** — Gmail accepted the message — in the 
 
 ### Threaded sequence follow-ups
 
-In **Create a sequence → Message**, choose an optional **Follow-up template** from your saved templates. Under **Timing**, switch the follow-up on or off and drag the slider to choose minutes, hours or days. Review shows the template and delay. The original email keeps its own schedule.
+In **Create a sequence → Message**, choose an optional **Follow-up template** from your saved templates. Under **Timing**, switch the follow-up on or off and tap a day choice from two through ten days. Review shows the template and delay. The original email keeps its own schedule.
 
 - The delay starts separately for each confirmed original send. A failed run can still have successful recipients. Paused sequences cannot send follow-ups.
 - Sendloom checks for replies and delivery problems before replying in the same Gmail conversation. Connect Gmail with read and send access. A missing contact field can skip that recipient's follow-up.
 - The compact card under **Recent recipient activity** shows a two-line excerpt and delivery counts. Closing the tab does not stop delivery.
-- The slider starts at one minute. Gmail pacing and daily limits can delay delivery. Set `FOLLOW_UP_MIN_DELAY_MINUTES` to enforce a longer minimum on new plans.
+- The default wait is three days. Overdue replies are skipped once eleven full days have elapsed since the original send. Gmail pacing and daily limits can delay delivery. Set `FOLLOW_UP_MIN_DELAY_MINUTES` to enforce a longer minimum on new plans.
 
 **Preview sends real email.** Test with addresses you control. Preview and production use the Vercel queue trigger in `vercel.json`. Keep the authenticated campaign cron or `npm run scheduler` running as a fallback for each database. See the [delivery and rollout notes](documentation/DOCUMENTATION.md#threaded-follow-ups).
 

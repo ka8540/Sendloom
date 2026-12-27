@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { FollowTimer } from "./follow-up-timer";
-import { delayLabel, delayUnits } from "@/lib/follow-up-delay";
+import { delayLabel, DEFAULT_FOLLOW_UP_DAYS, MINUTES_PER_DAY } from "@/lib/follow-up-delay";
 import { useRouter } from "next/navigation";
 
 import { useErrorToast, useErrorToastEffect } from "@/components/error-toast-provider";
@@ -133,9 +133,8 @@ export function CampaignBuilder(props: {
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [followId, setFollowId] = useState("");
   const [followEnabled, setFollowEnabled] = useState(false);
-  const [clockUnit, setClockUnit] = useState(0);
-  const [durations, setDurations] = useState([15, 6, 2]);
-  const delayMinutes = durations[clockUnit] * delayUnits[clockUnit].minutes;
+  const [followDays, setFollowDays] = useState<number>(DEFAULT_FOLLOW_UP_DAYS);
+  const delayMinutes = followDays * MINUTES_PER_DAY;
   const followTemplate = props.templates.find(template => template.id === followId);
   const [selectedSenderId, setSelectedSenderId] = useState(props.senders[0]?.id ?? "");
   const [scheduleType, setScheduleType] = useState("immediate");
@@ -320,8 +319,7 @@ export function CampaignBuilder(props: {
     setSelectedTemplateId("");
     setFollowId("");
     setFollowEnabled(false);
-    setClockUnit(0);
-    setDurations([15, 6, 2]);
+    setFollowDays(DEFAULT_FOLLOW_UP_DAYS);
     setSelectedSenderId(props.senders[0]?.id ?? "");
     setScheduleType("immediate");
     setScheduledFor("");
@@ -850,7 +848,7 @@ export function CampaignBuilder(props: {
                 ) : null}
 
                 <FollowTimer enabled={followEnabled} setEnabled={setFollowEnabled}
-                  clockUnit={clockUnit} setClockUnit={setClockUnit} durations={durations} setDurations={setDurations} />
+                  days={followDays} setDays={setFollowDays} />
                 {followEnabled && !followTemplate ? (
                   <button type="button" className={styles.inlineAction} onClick={() => changeStep(1)}>
                     Choose a follow-up template in Message
