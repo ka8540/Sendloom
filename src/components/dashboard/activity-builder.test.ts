@@ -302,6 +302,46 @@ describe("activity builder — existing rows unchanged", () => {
     expect(items[0].eventType).toBeUndefined();
   });
 
+  it("counts successful recipients even when the run counters are stale and only exceptions are loaded", () => {
+    const [item] = build({
+      recentRuns: [{
+        ...run,
+        totalRecipients: 59,
+        sentCount: 0,
+        countsByStatus: { SENT: 40, OPENED: 6, CLICKED: 3, SUPPRESSED: 10 },
+        recipientJobs: Array.from({ length: 10 }, () => ({ status: "SUPPRESSED" }))
+      }]
+    });
+
+    expect(item.description).toBe("49 sent, 10 skipped across 59 recipients");
+  });
+
+  it("does not infer success from audience size or count pending recipients", () => {
+    const [item] = build({
+      recentRuns: [{
+        ...run,
+        totalRecipients: 20,
+        countsByStatus: { PENDING: 19, FAILED: 1 },
+        recipientJobs: [{ status: "FAILED" }]
+      }]
+    });
+    expect(item.description).toBe("0 sent, 1 needs attention across 20 recipients");
+  });
+
+  it("ignores stale exceptions when live jobs have all succeeded", () => {
+    const [item] = build({
+      recentRuns: [{ ...run, failedCount: 3, invalidCount: 1, countsByStatus: { OPENED: 20 } }]
+    });
+    expect(item.description).toBe("20 sent across 20 recipients");
+  });
+
+  it("includes opened and clicked recipients in the stored totals when live counts are absent", () => {
+    const [item] = build({
+      recentRuns: [{ ...run, sentCount: 0, openedCount: 16, clickedCount: 4 }]
+    });
+    expect(item.description).toBe("20 sent across 20 recipients");
+  });
+
   it("renders invalid-address exclusions as skipped with neutral activity semantics", () => {
     const items = build({
       recentRuns: [

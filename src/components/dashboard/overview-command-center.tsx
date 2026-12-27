@@ -261,14 +261,6 @@ export default async function OverviewCommandCenter() {
             id: true,
             name: true
           }
-        },
-        recipientJobs: {
-          where: { status: { in: OVERVIEW_OUTCOME_STATUSES } },
-          select: {
-            status: true,
-            metadata: true,
-            lastError: true
-          }
         }
       }
     }),
@@ -363,20 +355,23 @@ export default async function OverviewCommandCenter() {
     campaignDisplayRunInfo.set(campaign.id, { displayRun, isFromPreviousRun });
   }
 
-  const latestRunIds = recentCampaigns.flatMap((campaign) => {
-    const info = campaignDisplayRunInfo.get(campaign.id);
-    return info?.displayRun ? [info.displayRun.id] : [];
-  });
-  const [latestRunCountRows, latestRunRecipientRows] = latestRunIds.length
+  // The activity feed can include older runs of a recurring sequence.
+  // Share the grouped counts and exception lookup across both dashboard panels.
+  const latestRunIds = new Set(recentRuns.map((run) => run.id));
+  for (const { displayRun } of campaignDisplayRunInfo.values()) {
+    if (displayRun) latestRunIds.add(displayRun.id);
+  }
+  const runIds = [...latestRunIds];
+  const [latestRunCountRows, latestRunRecipientRows] = runIds.length
     ? await Promise.all([
         prisma.recipientJob.groupBy({
           by: ["campaignRunId", "status"],
-          where: { campaignRunId: { in: latestRunIds } },
+          where: { campaignRunId: { in: runIds } },
           _count: true
         }),
         prisma.recipientJob.findMany({
           where: {
-            campaignRunId: { in: latestRunIds },
+            campaignRunId: { in: runIds },
             status: { in: OVERVIEW_OUTCOME_STATUSES }
           },
           select: {
@@ -412,6 +407,7 @@ export default async function OverviewCommandCenter() {
     const latestRunCountsByStatus = displayRun ? latestRunCounts.get(displayRun.id) : null;
     const overviewDispositionCounts = displayRun
       ? summarizeOverviewRun({
+          countsByStatus: latestRunCountsByStatus ?? undefined,
           recipientJobs: latestRunRecipients.get(displayRun.id),
           totalRecipients: displayRun.totalRecipients,
           sentCount: displayRun.sentCount,
@@ -675,7 +671,11 @@ export default async function OverviewCommandCenter() {
   const hasActiveDiscoverWork = activeProspectSearchCount > 0 || activeDiscoverExpansionCount > 0;
 
   const activityItems = buildActivityItems({
-    recentRuns,
+    recentRuns: recentRuns.map((run) => ({
+      ...run,
+      countsByStatus: latestRunCounts.get(run.id),
+      recipientJobs: latestRunRecipients.get(run.id)
+    })),
     recentImports,
     recentTemplates,
     recentProspectSearches: recentProspectSearchRows.map((row) => ({
