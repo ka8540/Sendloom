@@ -1,6 +1,6 @@
 import type { FollowUpDelivery, FollowUpStatus, Prisma } from "@prisma/client";
 
-import { MINUTES_PER_DAY, validDelay } from "@/lib/follow-up-delay";
+import { MINUTES_PER_DAY, MIN_FOLLOW_UP_DAYS, MAX_FOLLOW_UP_DAYS, validDelay } from "@/lib/follow-up-delay";
 import { prisma } from "@/lib/db";
 import { reserveSendCapacity, releaseSendReservation } from "@/lib/daily-send-limit";
 import { UnsafeReplyThread } from "@/lib/gmail";
@@ -69,9 +69,9 @@ async function dispatch(item: Delivery) {
         (followUp.delayMinutes != null && !validDelay(followUp.delayMinutes))) {
       throw new UnsafeReplyThread();
     }
-    const earliest = sentAt + (followUp.delayMinutes ?? 2 * MINUTES_PER_DAY) * minute;
+    const earliest = sentAt + (followUp.delayMinutes ?? MIN_FOLLOW_UP_DAYS * MINUTES_PER_DAY) * minute;
     // Include elapsed day ten so a queue wake a few seconds late still works.
-    const expires = sentAt + 11 * MINUTES_PER_DAY * minute;
+    const expires = sentAt + (MAX_FOLLOW_UP_DAYS + 1) * MINUTES_PER_DAY * minute;
     if (Date.now() >= expires) throw new UnsafeReplyThread();
     if (Date.now() < earliest) {
       await defer(new Date(earliest), "WAITING");

@@ -32,10 +32,10 @@ afterEach(() => {
 });
 
 describe("automatic replies", () => {
-  it("accepts only whole days from two through ten", () => {
-    for (let days = 2; days <= 10; days++) expect(validDelay(days * 1440)).toBe(true);
-    for (const value of [0, -1, 0.5, 61, 1440, 25 * 60, 2881, 11 * 1440, 28 * 1440]) expect(validDelay(value)).toBe(false);
-    expect([1, 120, 4320].map(delayLabel)).toEqual(["1 minute", "2 hours", "three days"]);
+  it("accepts only whole days from one through ten", () => {
+    for (let days = 1; days <= 10; days++) expect(validDelay(days * 1440)).toBe(true);
+    for (const value of [0, -1, 0.5, 61, 1439, 1441, 25 * 60, 2881, 11 * 1440, 28 * 1440]) expect(validDelay(value)).toBe(false);
+    expect([1, 120, 1440, 4320].map(delayLabel)).toEqual(["1 minute", "2 hours", "one day", "three days"]);
   });
   it("requires mailbox access and snapshots only a template owned by the sequence owner", async () => {
     const findFirst = vi
@@ -43,7 +43,7 @@ describe("automatic replies", () => {
       .mockResolvedValueOnce(null)
       .mockResolvedValue({ name: "Check in", format: "PLAIN_TEXT", htmlBody: "Hi {{name}}", subject: "Ignored" });
     const tx = { template: { findFirst } } as unknown as Prisma.TransactionClient;
-    const choice = { templateId: "template", delayMinutes: 2880 };
+    const choice = { templateId: "template", delayMinutes: 1440 };
     await expect(snapshotFollowUp(tx, "me", { oauthScope: null }, choice)).rejects.toThrow("Reconnect");
     await expect(snapshotFollowUp(tx, "me", { oauthScope: "read" }, choice)).rejects.toThrow("saved");
     expect(findFirst).toHaveBeenCalledWith({ where: { userId: "me", id: "template" } });
@@ -55,7 +55,7 @@ describe("automatic replies", () => {
   it("starts a separate clock per confirmation without overwriting a previous delivery", async () => {
     const createMany = vi.fn();
     const tx = {
-      sequenceFollowUp: { findUnique: async () => ({ delayMinutes: 2880 }) },
+      sequenceFollowUp: { findUnique: async () => ({ delayMinutes: 1440 }) },
       followUpDelivery: { createMany }
     } as unknown as Prisma.TransactionClient;
     const job = {
@@ -73,11 +73,11 @@ describe("automatic replies", () => {
     );
     expect(createMany.mock.calls[0][0]).toMatchObject({
       skipDuplicates: true,
-      data: [{ email: "a@example.org", dueAt: new Date(172800000), originalMessageId: "first" }]
+      data: [{ email: "a@example.org", dueAt: new Date(86400000), originalMessageId: "first" }]
     });
     expect(createMany.mock.calls[1][0]).toMatchObject({
       skipDuplicates: true,
-      data: [{ dueAt: new Date(172810000), status: "SKIPPED" }]
+      data: [{ dueAt: new Date(86410000), status: "SKIPPED" }]
     });
   });
 });

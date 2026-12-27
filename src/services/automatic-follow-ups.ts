@@ -25,7 +25,7 @@ export async function snapshotFollowUp(
 ): Promise<FollowUpSnapshot> {
   if (!validDelay(choice.delayMinutes) || choice.delayMinutes < env.FOLLOW_UP_MIN_DELAY_MINUTES) {
     throw new FollowUpError(
-      "Choose an allowed whole-day follow-up delay between two and ten days.",
+      "Choose a follow-up delay of 1 to 10 whole days that meets the minimum wait.",
       400
     );
   }

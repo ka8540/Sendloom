@@ -1,4 +1,4 @@
-import { MINUTES_PER_DAY, validDelay } from "@/lib/follow-up-delay";
+import { MINUTES_PER_DAY, MIN_FOLLOW_UP_DAYS, validDelay } from "@/lib/follow-up-delay";
 import { Prisma, type RecipientJob } from "@prisma/client";
 import { z } from "zod";
 
@@ -24,7 +24,7 @@ export class FollowUpError extends Error {
 export function followUpTime(days: number, now = new Date(), minimumMinutes = env.FOLLOW_UP_MIN_DELAY_MINUTES) {
   const minutes = days * MINUTES_PER_DAY;
   if (!validDelay(minutes) || minutes < minimumMinutes) {
-    throw new FollowUpError("Choose an allowed whole-day follow-up delay between two and ten days.", 400);
+    throw new FollowUpError("Choose a follow-up delay of 1 to 10 whole days that meets the minimum wait.", 400);
   }
   return new Date(now.getTime() + minutes * 60000);
 }
@@ -133,7 +133,7 @@ export async function followUpSummary(key: FollowUpKey) {
   });
   if (!plan) {
     const { audience, sender } = await followUpAudience(key);
-    return { scheduled: false as const, count: audience.length, from: sender.fromEmail, minimum: Math.max(2 * MINUTES_PER_DAY, env.FOLLOW_UP_MIN_DELAY_MINUTES) };
+    return { scheduled: false as const, count: audience.length, from: sender.fromEmail, minimum: Math.max(MIN_FOLLOW_UP_DAYS * MINUTES_PER_DAY, env.FOLLOW_UP_MIN_DELAY_MINUTES) };
   }
   const groups = await prisma.followUpDelivery.groupBy({
     by: ["status"], where: { runId: key.runId }, _count: true, _max: { updatedAt: true }, _min: { dueAt: true }

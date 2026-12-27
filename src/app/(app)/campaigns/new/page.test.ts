@@ -386,7 +386,10 @@ describe("create behavior and scope guards", () => {
     expect(BUILDER).toContain('name="followUpTemplateId" value={followTemplate.id}');
     expect(BUILDER).toContain('name="followUpDelayMinutes" value={delayMinutes}');
     expect(timer).toContain('role="switch"');
-    expect(timer).toContain('aria-pressed={days === value}');
+    expect(timer).toContain('aria-label="One day earlier"');
+    expect(timer).toContain('aria-label="One day later"');
+    expect(timer).toContain('disabled={days <= MIN_FOLLOW_UP_DAYS}');
+    expect(timer).toContain('disabled={days >= MAX_FOLLOW_UP_DAYS}');
     expect(timer).not.toContain('type="range"');
     expect(timer).not.toMatch(/<select|type="number"/);
   });

@@ -47,12 +47,26 @@ describe("follow-up delivery worker", () => {
     });
   });
 
-  it.each([1, 11])("does not submit on elapsed day %i even if queued", async days => {
+  it.each([0.5, 11])("does not submit on elapsed day %i even if queued", async days => {
     m.initial.mockResolvedValue({ senderProfileId: "sender", userId: "owner", sentAt: new Date(Date.now() - days * 86400000) });
     await processDueFollowUps();
     expect(m.reserve).not.toHaveBeenCalled();
     expect(m.post).not.toHaveBeenCalled();
-    expect(m.update.mock.calls.at(-1)?.[0].data).toMatchObject(days === 1 ? { reason: "WAITING" } : { status: "SKIPPED" });
+    expect(m.update.mock.calls.at(-1)?.[0].data).toMatchObject(days < 1 ? { reason: "WAITING" } : { status: "SKIPPED" });
+  });
+
+  it.each([23, 24])("checks the original timestamp for a one-day delay at %i hours", async hours => {
+    m.list.mockResolvedValue([{ ...item, original: { followUpHtml: "<p>Hello</p>" },
+      followUp: { ...item.followUp, delayMinutes: 1440 } }]);
+    const sentAt = new Date(Date.now() - hours * 3600000);
+    m.initial.mockResolvedValue({ senderProfileId: "sender", userId: "owner", sentAt });
+    await processDueFollowUps();
+    expect(m.post).toHaveBeenCalledTimes(hours === 24 ? 1 : 0);
+    if (hours === 23) {
+      expect(m.update.mock.calls.at(-1)?.[0].data).toEqual({
+        dueAt: new Date(sentAt.getTime() + 86400000), reason: "WAITING"
+      });
+    }
   });
 
   it("allows the final day after a delayed wake", async () => {

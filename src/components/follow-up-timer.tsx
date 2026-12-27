@@ -1,5 +1,5 @@
-import { Check, Reply } from "lucide-react";
-import { dayChoices } from "@/lib/follow-up-delay";
+import { Minus, Plus, Reply } from "lucide-react";
+import { MIN_FOLLOW_UP_DAYS, MAX_FOLLOW_UP_DAYS } from "@/lib/follow-up-delay";
 import styles from "./follow-up-timer.module.css";
 
 type TimerProps = {
@@ -14,12 +14,49 @@ export function FollowTimer({ enabled, setEnabled, days, setDays }: TimerProps) 
     <section className={styles.ft} aria-label="Follow-up timing">
       <div className={styles.ftHead}>
         <div className={styles.ftMark}>
-          <Reply size={18} />
+          <Reply size={19} />
         </div>
         <div className={styles.ftTitle}>
-          <strong>Follow-up timing</strong>
-          <span>{enabled ? "Only if there’s no reply" : "Off · Send the original email only"}</span>
+          <strong aria-live="polite" aria-atomic="true">
+            {enabled ? (
+              <>
+                Follow up after{" "}
+                <b>
+                  {days} {days === 1 ? "day" : "days"}
+                </b>
+              </>
+            ) : (
+              "Follow-up"
+            )}
+          </strong>
+          <span>{enabled ? "Only if there’s no reply." : "Send the original email only."}</span>
         </div>
+        {enabled && (
+          <div
+            className={styles.actions}
+            role="group"
+            aria-label={`Adjust delay from ${MIN_FOLLOW_UP_DAYS} to ${MAX_FOLLOW_UP_DAYS} days`}
+          >
+            <button
+              type="button"
+              title="One day earlier"
+              aria-label="One day earlier"
+              disabled={days <= MIN_FOLLOW_UP_DAYS}
+              onClick={() => setDays(days - 1)}
+            >
+              <Minus size={16} />
+            </button>
+            <button
+              type="button"
+              title="One day later"
+              aria-label="One day later"
+              disabled={days >= MAX_FOLLOW_UP_DAYS}
+              onClick={() => setDays(days + 1)}
+            >
+              <Plus size={16} />
+            </button>
+          </div>
+        )}
         <button
           type="button"
           className={styles.ftSwitch}
@@ -31,16 +68,6 @@ export function FollowTimer({ enabled, setEnabled, days, setDays }: TimerProps) 
           <span />
         </button>
       </div>
-      {enabled && (
-        <div className={styles.choices} role="group" aria-label="Days after each original email">
-          {dayChoices.map(([value, label]) => (
-            <button key={value} type="button" aria-pressed={days === value} onClick={() => setDays(value)}>
-              {days === value && <Check size={15} aria-hidden="true" />}
-              {label} days
-            </button>
-          ))}
-        </div>
-      )}
     </section>
   );
 }

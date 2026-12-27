@@ -390,7 +390,7 @@ Sendloom records a **confirmed send** — Gmail accepted the message — in the 
 
 ### Threaded sequence follow-ups
 
-In **Create a sequence → Message**, choose an optional **Follow-up template** from your saved templates. Under **Timing**, switch the follow-up on or off and tap a day choice from two through ten days. Review shows the template and delay. The original email keeps its own schedule.
+In **Create a sequence → Message**, choose an optional **Follow-up template** from your saved templates. Under **Timing**, switch the follow-up on or off and use **−** or **+** to choose a delay of 1 to 10 days. Review shows the template and delay. The original email keeps its own schedule.
 
 - The delay starts separately for each confirmed original send. A failed run can still have successful recipients. Paused sequences cannot send follow-ups.
 - Sendloom checks for replies and delivery problems before replying in the same Gmail conversation. Connect Gmail with read and send access. A missing contact field can skip that recipient's follow-up.

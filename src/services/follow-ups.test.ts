@@ -89,11 +89,13 @@ describe("sequence follow-ups", () => {
     }
   });
   it("rejects immediate, fractional and out-of-window waits even through the direct API", () => {
-    for (const delayDays of [0, 1, 2.5, 11]) {
+    for (const delayDays of [0, 0.5, 2.5, 11]) {
       expect(followUpInput.safeParse({ ...input, delayDays }).success).toBe(false);
       expect(() => followUpTime(delayDays, now)).toThrow();
     }
     expect(followUpInput.safeParse({ ...input, scheduledFor: null }).success).toBe(false);
+    expect(followUpInput.safeParse({ ...input, delayDays: 1 }).success).toBe(true);
+    expect(followUpTime(1, now).getTime()).toBe(now.getTime() + 86400000);
     expect(followUpTime(10, now).getTime()).toBe(now.getTime() + 10 * 86400000);
     expect(() => followUpTime(2, now, 3000)).toThrow();
   });
