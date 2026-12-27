@@ -57,7 +57,7 @@ Non-admin users must complete the eligibility gate at `/verify-eligibility` (18+
 
 - **Imports** — CSV/XLS/XLSX upload (25 MB cap), column detection, preview rows, template-field selection, and a three-step Upload → Map fields → Review workflow whose position is encoded in the URL.
 - **Templates** — `PLAIN_TEXT`, `HTML`, and `JSON` formats, pasted bullets and numbering in plain-text templates, live sanitized preview, merge-variable detection, OpenAI-backed subject/body enhancement, and local spam-risk scoring.
-- **Sequences** — built from an import + mapping + template + Gmail sender + schedule, with optional attachments. Immediate, one-time, and recurring schedules. Validate, launch, pause, resume, relaunch, retry-failed, and delete.
+- **Sequences** — built from an import + mapping + template + Gmail sender + schedule, with optional attachments. Immediate, one-time, and recurring schedules. Validate, launch, pause, resume, relaunch, retry-failed, and delete. Track the initial email and optional follow-up side by side in the Sequences list.
 - **Gmail safety** — a rolling 24-hour per-sender send cap plus a per-minute per-sender pacing window. Both delay work; neither marks recipients as failed.
 - **Delivery health** — a shared classifier distinguishes a proven invalid address from an external rejection, temporary deferral, sender problem, internal error, or unconfirmed submission. Only address-specific evidence creates an invalid-address suppression; Gmail DSNs are checked automatically and on demand.
 - **Analysis** — five reporting pages over user-scoped stored data with 7-day and 30-day presets, prior-period comparisons, per-metric information tooltips, and per-page CSV export.

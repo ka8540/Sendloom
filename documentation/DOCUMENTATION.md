@@ -3332,7 +3332,11 @@ The page renders a header (`WorkspacePageHeader` with a **New sequence** action)
 
 **Control bar and list.** Result count, a debounced search box, a Status dropdown, and an Email accounts dropdown, over a list of **5 rows per page**. Both dropdowns are custom listbox controls, never a native `select`: the trigger announces the selection, options are real buttons, Arrow/Home/End move focus, and Escape closes and returns focus.
 
-Each row shows the sequence name, list and sender, a status pill, the current state, the created date, a progress bar, and mini performance metrics (delivered, opens, replies), plus a row action menu.
+Each row shows the sequence name, audience size and sender, status, current state, creation date, progress, delivery metrics (delivered, opens, replies), and row actions.
+
+Sequences with a follow-up show two progress bars. The left tracks the initial email and the right tracks follow-up deliveries for that same run. Hover over the bars, tap them, or focus them and press Enter to see both statuses. Sequences without a follow-up keep a single bar.
+
+Progress measures how much work has been processed. For example, if 40 people qualify for a follow-up and 20 have been processed, the right bar shows 50% regardless of the original list size. Skipped, cancelled, failed, and unconfirmed attempts count toward progress, so 100% does not guarantee delivery.
 
 **Filters.** Filters overlap by design — a sequence can match several — and counts are shown per option.
 

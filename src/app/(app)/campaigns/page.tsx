@@ -32,6 +32,7 @@ import {
   buildSequenceDetailHref,
   SEQUENCE_DASHBOARD_QUERY_KEYS
 } from "@/lib/sequence-dashboard-url";
+import { followUpRefreshDelay, followUpStage, groupFollowUpCounts, initialStage } from "@/lib/sequence-progress";
 import { processPendingCampaignWork } from "@/services/campaigns";
 import { SequenceDashboard } from "./sequence-dashboard";
 import styles from "./page.module.css";
@@ -103,6 +104,7 @@ const COMPLETED_RUN_STATUSES = new Set(["COMPLETED", "FAILED", "CANCELLED"]);
 const HEALTH_PANEL_VISIBLE_LIMIT = 2;
 
 type RunSummary = {
+  followUp: { runId: string } | null;
   id: string;
   status: string;
   totalRecipients: number;
@@ -187,7 +189,11 @@ export default async function CampaignsPage({
             fromEmail: true
           }
         },
-        runs: { orderBy: { createdAt: "desc" }, take: 2 }
+        runs: {
+          orderBy: { createdAt: "desc" },
+          take: 2,
+          include: { followUp: { select: { runId: true } } }
+        }
       }
     }),
     prisma.inboundReply.count({ where: { senderProfile: { userId: user.id } } }),
@@ -232,24 +238,30 @@ export default async function CampaignsPage({
   // The dashboard filters, searches, and paginates these plain items client-side,
   // so moving between pages or states never re-renders the route.
   const campaignDisplayRuns = new Map(
-    campaigns.map((campaign) => [campaign.id, selectDisplayRun(campaign.runs as RunSummary[])])
+    campaigns.map((campaign) => [campaign.id, selectDisplayRun(campaign.runs)])
   );
 
   const latestRunIds = campaigns.flatMap((campaign) => {
     const { run } = campaignDisplayRuns.get(campaign.id)!;
     return run ? [run.id] : [];
   });
-  const latestRunCountRows = latestRunIds.length
-    ? await prisma.recipientJob.groupBy({
-        by: ["campaignRunId", "status"],
-        where: {
-          campaignRunId: {
-            in: latestRunIds
-          }
-        },
-        _count: true
-      })
-    : [];
+  const followUpRunIds = Array.from(campaignDisplayRuns.values()).flatMap(({ run }) =>
+    run?.followUp ? [run.id] : []
+  );
+  const [latestRunCountRows, followUpRows] = await Promise.all([
+    latestRunIds.length ? prisma.recipientJob.groupBy({
+      by: ["campaignRunId", "status"],
+      where: { campaignRunId: { in: latestRunIds } },
+      _count: true
+    }) : [],
+    followUpRunIds.length ? prisma.followUpDelivery.groupBy({
+      by: ["runId", "status"],
+      where: { runId: { in: followUpRunIds } },
+      _min: { dueAt: true },
+      _count: true
+    }) : []
+  ]);
+  const followUpCounts = groupFollowUpCounts(followUpRows);
   const latestRunCounts = new Map<string, Record<string, number>>();
 
   for (const row of latestRunCountRows) {
@@ -274,6 +286,7 @@ export default async function CampaignsPage({
     counts[effective] = (counts[effective] ?? 0) + 1;
   }
 
+  const blockedFollowUpRuns = new Set<string>();
   const sequenceItems: SequenceListItem[] = campaigns.map((campaign) => {
     const latestRun = campaign.runs[0] ?? null;
     const { run: displayRun } = campaignDisplayRuns.get(campaign.id)!;
@@ -295,6 +308,17 @@ export default async function CampaignsPage({
     const processedCount = getProcessedCount(displayRunSnapshot);
     const runMetricsKnown = hasKnownRunMetrics(displayRunSnapshot, processedCount);
 
+    const progressPercent = displayRunSnapshot
+      ? getPercent(processedCount, displayRunSnapshot.totalRecipients)
+      : 0;
+    const status = displayRun?.status ?? campaign.status;
+    const followUpStatus = campaign.status === "PAUSED" || campaign.status === "CANCELLED" ? campaign.status : status;
+    if (displayRun && (followUpStatus === "PAUSED" || followUpStatus === "CANCELLED")) {
+      blockedFollowUpRuns.add(displayRun.id);
+    }
+    const snapshot = campaign.templateSnapshot as { followUp?: unknown } | null;
+    const hasFollowUp = displayRun ? Boolean(displayRun.followUp) : Boolean(snapshot?.followUp);
+
     return {
       id: campaign.id,
       name: campaign.name,
@@ -309,10 +333,11 @@ export default async function CampaignsPage({
         runMetricsKnown && displayRunSnapshot
           ? getPercent(deliveredCount, displayRunSnapshot.totalRecipients)
           : null,
-      progressPercent:
-        displayRunSnapshot && displayRunSnapshot.totalRecipients > 0
-          ? getPercent(processedCount, displayRunSnapshot.totalRecipients)
-          : 0,
+      progressPercent,
+      stages: hasFollowUp ? {
+        initial: initialStage(status, progressPercent),
+        followUp: followUpStage(followUpStatus, displayRun ? followUpCounts.get(displayRun.id) : undefined)
+      } : undefined,
       failedCount: displayRunSnapshot?.failedCount ?? 0,
       invalidCount: displayRunSnapshot?.invalidCount ?? 0,
       deliveredCount,
@@ -325,6 +350,7 @@ export default async function CampaignsPage({
     };
   });
 
+  const refreshDelay = hasLiveActivity ? 4_000 : followUpRefreshDelay(followUpRows, blockedFollowUpRuns, Date.now());
   const filterCounts = countSequenceFilters(sequenceItems);
   const attentionItems = buildSequenceAttentionItems(sequenceItems);
   // Keep the health panel compact: at most 2 issue rows, regardless of how
@@ -366,7 +392,7 @@ export default async function CampaignsPage({
 
   return (
     <div className={styles.page}>
-      <ActiveRunRefresher active={hasLiveActivity} intervalMs={4_000} />
+      {refreshDelay !== null && <ActiveRunRefresher active intervalMs={refreshDelay} />}
       {gmailError ? <ErrorToastOnMount message={gmailError} title="Gmail connection failed" /> : null}
       {gmailStatus === "connected" ? (
         <div className={styles.flashNotice}>

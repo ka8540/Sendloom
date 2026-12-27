@@ -3,6 +3,12 @@
 // 5-per-page pagination slices. Free of React and Prisma so every rule is
 // unit-testable in the node test environment.
 
+export type SequenceStage = {
+  percent: number;
+  label: string;
+  tone: "finished" | "waiting" | "active" | "paused" | "warning" | "inactive";
+};
+
 export type SequenceListItem = {
   id: string;
   name: string;
@@ -15,6 +21,7 @@ export type SequenceListItem = {
   enrolledCount: number;
   healthPercent: number | null;
   progressPercent: number;
+  stages?: { initial: SequenceStage; followUp: SequenceStage };
   failedCount: number;
   invalidCount: number;
   deliveredCount: number;

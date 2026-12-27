@@ -47,7 +47,7 @@ export const campaignsManual: ManualConfig = {
     {
       id: "rows",
       title: "Open a sequence",
-      body: "Each row shows status, current state, progress, and delivery metrics. Click a row to open the full detail page.",
+      body: "Each row shows status, progress, and delivery metrics. Hover over or tap the two progress bars to check the initial email and follow-up separately. Click the sequence name for details.",
       selector: "[aria-label='Sequence list'] a[href^='/campaigns/']",
       placement: "top"
     }
