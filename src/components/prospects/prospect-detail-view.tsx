@@ -203,6 +203,7 @@ import {
 } from "@/components/prospects/prospects-shared";
 import { useManual } from "@/components/manual/ManualProvider";
 import { useDiscoverLivePolling } from "@/components/prospects/use-discover-live-polling";
+import { LinkedInNote } from "@/components/prospects/linkedin-note";
 import styles from "@/components/prospects/prospects-dashboard.module.css";
 
 const DELETE_COMPANY_ERROR = "This company could not be deleted. Please try again.";
@@ -2033,6 +2034,7 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
 
               <div className={styles.peopleTableShell} data-discover-tour="people-table">
                 <PeopleTable
+                  companyName={company?.name ?? search.requestedCompany}
                   people={visiblePeople}
                   loading={peopleLoading || peopleSearchPending}
                   error={peopleError}
@@ -3138,6 +3140,7 @@ function FloatingSelectionDock({
 }
 
 function PeopleTable({
+  companyName,
   people,
   loading,
   error,
@@ -3153,6 +3156,7 @@ function PeopleTable({
   onTogglePerson,
   onCopy
 }: {
+  companyName: string;
   people: PersonNode[];
   loading: boolean;
   error: string | null;
@@ -3331,16 +3335,13 @@ function PeopleTable({
               <BadgePill badge={badge} />
             </span>
             <span className={styles.cellLink} role="cell" data-label="LinkedIn">
-              <a
-                href={person.linkedinUrl}
-                target={EXTERNAL_LINK_TARGET}
-                rel={EXTERNAL_LINK_REL}
-                className={styles.linkButton}
-                aria-label={`Open ${displayName} on LinkedIn`}
+              <LinkedInNote
+                key={JSON.stringify([person.fullName, person.firstName, person.currentTitle, companyName])}
+                person={person}
+                company={companyName}
+                aria-label={`LinkedIn note for ${displayName}`}
                 data-discover-tour="profile-link"
-              >
-                <ExternalLink aria-hidden="true" />
-              </a>
+              />
             </span>
           </div>
         );

@@ -7,7 +7,10 @@ export const DEFAULT_PROSPECT_AI_REASONING_EFFORT = "low";
 
 export type ProspectReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh";
 
-export type AiTaskType =
+export type AiTaskType = "linkedin_note" | SearchAiTask;
+
+// LinkedIn notes are user-triggered and rate-limited separately from searches.
+type SearchAiTask =
   | "company_resolution"
   | "role_classification"
   | "candidate_eligibility"
@@ -184,7 +187,7 @@ export class OpenAiProspectClient implements AiClient {
  * when the budget is exhausted.
  */
 export class AiCallBudget {
-  private readonly counts: Record<AiTaskType, number> = {
+  private readonly counts: Record<SearchAiTask, number> = {
     company_resolution: 0,
     role_classification: 0,
     candidate_eligibility: 0,
@@ -192,23 +195,23 @@ export class AiCallBudget {
     person_identity: 0
   };
 
-  private readonly limits: Record<AiTaskType, number>;
+  private readonly limits: Record<SearchAiTask, number>;
 
-  constructor(limits: Omit<Record<AiTaskType, number>, "candidate_eligibility"> & {
+  constructor(limits: Omit<Record<SearchAiTask, number>, "candidate_eligibility"> & {
     candidate_eligibility?: number;
   }) {
     this.limits = { ...limits, candidate_eligibility: limits.candidate_eligibility ?? 0 };
   }
 
-  canCall(task: AiTaskType): boolean {
+  canCall(task: SearchAiTask): boolean {
     return this.counts[task] < this.limits[task];
   }
 
-  record(task: AiTaskType): void {
+  record(task: SearchAiTask): void {
     this.counts[task] += 1;
   }
 
-  get usage(): Record<AiTaskType, number> {
+  get usage(): Record<SearchAiTask, number> {
     return { ...this.counts };
   }
 
