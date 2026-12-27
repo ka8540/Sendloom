@@ -2009,15 +2009,19 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
 
       accepted = true;
       await settleGmailSubmission(rfcMessageId, "ACCEPTED");
+      // Use the same instant for follow-up scheduling and the ledger, even across midnight.
+      const confirmedAt = new Date();
       await markRecipientAttempt({
         jobId: latestJob.id,
         status: "SENT",
+        confirmedAt,
         providerMessageId: response.data?.id,
         rfcMessageId: response.data?.rfcMessageId
       });
 
       await recordSendOnLedger({
         scope,
+        sentAt: confirmedAt,
         reservationId: activeReservationId,
         campaignId: latestJob.campaignRun.campaignId,
         campaignRunId: latestJob.campaignRunId,
@@ -2357,6 +2361,7 @@ export async function markRecipientAttempt(args: {
    * itself failed. The bounce evidence stays in metadata/failureDetails.
    */
   status: "SENT" | "FAILED" | "RETRYING" | "INVALID" | "SUPPRESSED";
+  confirmedAt?: Date;
   providerMessageId?: string;
   /** RFC Message-ID generated at send time — the bounce-correlation key. */
   rfcMessageId?: string;
@@ -2383,7 +2388,7 @@ export async function markRecipientAttempt(args: {
   const retryAfter = args.failureDetails?.providerRetryAfterSeconds;
   const nextRetryAt = retryAt && typeof retryAfter === "number"
     ? new Date(Math.max(retryAt.getTime(), Date.now() + retryAfter * 1000)) : retryAt;
-  const now = new Date();
+  const now = args.confirmedAt ?? new Date();
   const clearedFailureDetails = {
     deliveryClassification: null,
     failureCategory: null,

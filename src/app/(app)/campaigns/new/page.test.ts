@@ -385,6 +385,9 @@ describe("create behavior and scope guards", () => {
     expect(BUILDER).toContain("followEnabled && followTemplate");
     expect(BUILDER).toContain('name="followUpTemplateId" value={followTemplate.id}');
     expect(BUILDER).toContain('name="followUpDelayMinutes" value={delayMinutes}');
+    expect(BUILDER).toContain('followTime && <input type="hidden" name="followUpSendTime" value={followTime}');
+    expect(BUILDER).toContain("followUpTimingLabel(delayMinutes, followTime, selectedTimeZone)");
+    expect(timer).toContain("<TimePicker value={sendTime} onChange={setSendTime} timeZone={timeZone}");
     expect(timer).toContain('role="switch"');
     expect(timer).toContain('aria-label="One day earlier"');
     expect(timer).toContain('aria-label="One day later"');

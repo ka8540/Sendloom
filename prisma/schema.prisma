@@ -1388,6 +1388,8 @@ model SequenceFollowUp {
   createdAt       DateTime           @default(now())
   templateName    String?
   delayMinutes    Int?
+  sendTime        String?
+  timeZone        String?
   deliveries      FollowUpDelivery[]
 }
 

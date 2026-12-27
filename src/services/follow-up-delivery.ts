@@ -1,6 +1,7 @@
 import type { FollowUpDelivery, FollowUpStatus, Prisma } from "@prisma/client";
 
-import { MINUTES_PER_DAY, MIN_FOLLOW_UP_DAYS, MAX_FOLLOW_UP_DAYS, validDelay } from "@/lib/follow-up-delay";
+import { followUpWindow } from "@/lib/follow-up-clock";
+import { env } from "@/lib/env";
 import { prisma } from "@/lib/db";
 import { reserveSendCapacity, releaseSendReservation } from "@/lib/daily-send-limit";
 import { UnsafeReplyThread } from "@/lib/gmail";
@@ -15,7 +16,7 @@ import { recordInvalidRecipientSuppression } from "@/services/suppressions";
 
 type Delivery = FollowUpDelivery & {
   original: { followUpHtml: string | null };
-  followUp: { delayMinutes: number | null; senderProfileId: string; userId: string; body: string; run: { campaignId: string } };
+  followUp: { delayMinutes: number | null; sendTime: string | null; timeZone: string | null; senderProfileId: string; userId: string; body: string; run: { campaignId: string } };
 };
 
 async function currentTarget(item: Delivery) {
@@ -63,15 +64,10 @@ async function dispatch(item: Delivery) {
     if (initial && (initial.senderProfileId !== senderProfileId || initial.userId !== userId)) {
       throw new UnsafeReplyThread();
     }
-    // Retry timestamps move. Always count elapsed days from the confirmed original.
-    const sentAt = initial?.sentAt?.getTime();
-    if (sentAt == null || !Number.isFinite(sentAt) ||
-        (followUp.delayMinutes != null && !validDelay(followUp.delayMinutes))) {
-      throw new UnsafeReplyThread();
-    }
-    const earliest = sentAt + (followUp.delayMinutes ?? MIN_FOLLOW_UP_DAYS * MINUTES_PER_DAY) * minute;
-    // Include elapsed day ten so a queue wake a few seconds late still works.
-    const expires = sentAt + (MAX_FOLLOW_UP_DAYS + 1) * MINUTES_PER_DAY * minute;
+    // A retry can move dueAt. Recheck the original send before reserving quota.
+    const bounds = initial?.sentAt && followUpWindow(initial.sentAt.getTime(), followUp, env.FOLLOW_UP_MIN_DELAY_MINUTES);
+    if (!bounds) throw new UnsafeReplyThread();
+    const { earliest, expires } = bounds;
     if (Date.now() >= expires) throw new UnsafeReplyThread();
     if (Date.now() < earliest) {
       await defer(new Date(earliest), "WAITING");
@@ -195,7 +191,7 @@ export async function processDueFollowUps(options: { runId?: string; deadline?: 
           } }
         ]
       } },
-    include: { original: { select: { followUpHtml: true } }, followUp: { select: { delayMinutes: true, userId: true, senderProfileId: true, body: true, run: { select: { campaignId: true } } } } },
+    include: { original: { select: { followUpHtml: true } }, followUp: { select: { delayMinutes: true, sendTime: true, timeZone: true, userId: true, senderProfileId: true, body: true, run: { select: { campaignId: true } } } } },
     orderBy: [{ dueAt: "asc" }, { recipientJobId: "asc" }], take: 30
   });
   for (const item of due) {

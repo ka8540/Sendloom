@@ -1,3 +1,4 @@
+import { TimePicker } from "@/components/ui/reui-time-picker-4";
 import { Minus, Plus, Reply } from "lucide-react";
 import { MIN_FOLLOW_UP_DAYS, MAX_FOLLOW_UP_DAYS } from "@/lib/follow-up-delay";
 import styles from "./follow-up-timer.module.css";
@@ -5,11 +6,18 @@ import styles from "./follow-up-timer.module.css";
 type TimerProps = {
   enabled: boolean;
   setEnabled: (enabled: boolean) => void;
+  sendTime: string;
+  setSendTime: (time: string) => void;
+  timeZone: string;
   days: number;
   setDays: (days: number) => void;
 };
 
-export function FollowTimer({ enabled, setEnabled, days, setDays }: TimerProps) {
+export function FollowTimer({ enabled, setEnabled, days, setDays, sendTime, setSendTime, timeZone }: TimerProps) {
+  const zoneName = timeZone.split("/").pop()?.replaceAll("_", " ");
+  const zoneAbbreviation = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
+    .formatToParts(new Date())
+    .find((part) => part.type === "timeZoneName")?.value;
   return (
     <section className={styles.ft} aria-label="Follow-up timing">
       <div className={styles.ftHead}>
@@ -29,7 +37,11 @@ export function FollowTimer({ enabled, setEnabled, days, setDays }: TimerProps) 
               "Follow-up"
             )}
           </strong>
-          <span>{enabled ? "Only if there’s no reply." : "Send the original email only."}</span>
+          <span>
+            {enabled
+              ? `Only if there’s no reply · ${zoneName} (${zoneAbbreviation})`
+              : "Send the original email only."}
+          </span>
         </div>
         {enabled && (
           <div
@@ -55,6 +67,12 @@ export function FollowTimer({ enabled, setEnabled, days, setDays }: TimerProps) 
             >
               <Plus size={16} />
             </button>
+          </div>
+        )}
+        {enabled && (
+          <div className={styles.clockWrap}>
+            <span>Send at</span>
+            <TimePicker value={sendTime} onChange={setSendTime} timeZone={timeZone} />
           </div>
         )}
         <button

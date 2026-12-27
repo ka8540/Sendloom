@@ -1,0 +1,174 @@
+button.clockTrigger.clockTrigger {
+  background: var(--field-bg);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 600 14px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  gap: 15px;
+  border: 1px solid var(--line);
+  height: 38px;
+  min-width: 154px;
+  padding: 0 12px;
+  border-radius: 10px;
+  transition:
+    border-color 0.14s,
+    box-shadow 0.14s;
+}
+button.clockTrigger.clockTrigger svg {
+  color: var(--muted);
+}
+button.clockTrigger.clockTrigger:is(:hover, [aria-expanded="true"], :focus-visible) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+button.clockTrigger.clockTrigger:is(:hover, [aria-expanded="true"]) svg {
+  color: var(--accent-strong);
+}
+.positioner {
+  z-index: 5000;
+}
+.clockPop {
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  transform-origin: var(--transform-origin);
+  width: min(284px, calc(100vw - 16px));
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow:
+    0 14px 44px #0207142b,
+    0 3px 8px #0207140d;
+  padding: 10px;
+  border-radius: 15px;
+  animation: appearClock 0.14s ease-out;
+  font-family: var(--font-sans);
+  color: var(--text);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+:global([data-theme="dark"]) .clockPop {
+  background: #152131;
+  box-shadow:
+    0 14px 46px #0007,
+    0 3px 8px #0001;
+}
+:global([data-theme="light"]) .clockPop {
+  background: white;
+}
+@keyframes appearClock {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.clockCols {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.timeCol {
+  text-align: center;
+  min-width: 0;
+}
+.timeCol + .timeCol {
+  border-left: 1px solid var(--line);
+}
+.timeCol > span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 30px;
+  font-weight: 500;
+}
+.timeScroll {
+  height: 160px;
+  overscroll-behavior: contain;
+  overflow-y: auto;
+  scrollbar-width: none;
+  cursor: pointer;
+  outline: none;
+  scroll-snap-type: y proximity;
+}
+.timeScroll::-webkit-scrollbar {
+  display: none;
+}
+.timeCol:not(:last-child) .timeScroll {
+  padding-block: 64px;
+  mask-image: linear-gradient(transparent, #000 21%, #000 79%, transparent);
+}
+.timeScroll [role="option"] {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  scroll-snap-align: center;
+  user-select: none;
+  font-weight: 500;
+}
+.timeScroll [role="option"] span {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  width: 75%;
+  border-radius: 8px;
+}
+.timeScroll [role="option"]:hover span,
+.clockFooter button:hover {
+  background: var(--accent-soft);
+}
+.timeScroll [role="option"][aria-selected="true"] span,
+.clockFooter button:last-child {
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+  font-weight: 650;
+}
+:global([data-theme="dark"]) .timeScroll [aria-selected="true"] span,
+:global([data-theme="dark"]) .clockFooter button:last-child {
+  color: #06251e;
+}
+.timeScroll:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent);
+  border-radius: 8px;
+}
+.clockFooter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.clockFooter button {
+  font: 600 13px var(--font-sans);
+  background: none;
+  border: 0;
+  color: var(--text);
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 7px 11px;
+}
+.clockFooter button:nth-child(2) {
+  color: var(--muted);
+}
+.clockFooter button:last-child {
+  padding-inline: 15px;
+}
+.clockFooter button:last-child:hover {
+  filter: brightness(1.08);
+}
+@media (prefers-reduced-motion: reduce) {
+  .clockPop {
+    animation: none;
+  }
+}
+@container (max-width:580px) {
+  button.clockTrigger.clockTrigger {
+    min-width: 142px;
+    gap: 6px;
+    padding: 0 9px;
+    font-size: 13px;
+  }
+}

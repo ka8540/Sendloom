@@ -2,6 +2,7 @@ import { startWake } from "@/services/follow-up-wakeup";
 import type { Prisma, RecipientJob } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
+import { followUpWindow, validFollowUpClock } from "@/lib/follow-up-clock";
 import { validDelay } from "@/lib/follow-up-delay";
 import {
   extractTemplateVariables,
@@ -14,7 +15,7 @@ import type { MergeVariables } from "@/lib/types";
 import { senderHasBounceReadScope } from "@/services/bounces";
 import { FollowUpError } from "@/services/follow-ups";
 
-export type FollowUpChoice = { templateId: string; delayMinutes: number };
+export type FollowUpChoice = { templateId: string; delayMinutes: number; sendTime?: string; timeZone?: string };
 export type FollowUpSnapshot = FollowUpChoice & { name: string; format: TemplateFormat; body: string };
 
 export async function snapshotFollowUp(
@@ -23,6 +24,9 @@ export async function snapshotFollowUp(
   sender: { oauthScope: string | null },
   choice: FollowUpChoice
 ): Promise<FollowUpSnapshot> {
+  if (!validFollowUpClock(choice)) {
+    throw new FollowUpError("Choose a valid follow-up time and time zone.", 400);
+  }
   if (!validDelay(choice.delayMinutes) || choice.delayMinutes < env.FOLLOW_UP_MIN_DELAY_MINUTES) {
     throw new FollowUpError(
       "Choose a follow-up delay of 1 to 10 whole days that meets the minimum wait.",
@@ -61,6 +65,8 @@ export async function prepareFollowUp(
         senderProfileId,
         templateName: template.name,
         delayMinutes: template.delayMinutes,
+        sendTime: template.sendTime,
+        timeZone: template.timeZone,
         body: templateContentToPlainText(template.format, template.body),
         scheduledFor: new Date()
       }
@@ -79,9 +85,11 @@ export async function queueConfirmedReply(
   sentAt: Date
 ) {
   const runId = job.campaignRunId;
-  const plan = await tx.sequenceFollowUp.findUnique({ where: { runId }, select: { delayMinutes: true } });
+  const plan = await tx.sequenceFollowUp.findUnique({ where: { runId }, select: { delayMinutes: true, sendTime: true, timeZone: true } });
   if (!plan?.delayMinutes) return;
-  const dueAt = new Date(sentAt.getTime() + plan.delayMinutes * 60_000);
+  const window = followUpWindow(sentAt.getTime(), plan, env.FOLLOW_UP_MIN_DELAY_MINUTES);
+  if (!window) return;
+  const dueAt = new Date(window.earliest);
   await tx.followUpDelivery.createMany({
     data: [
       {

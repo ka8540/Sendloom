@@ -120,10 +120,23 @@ export async function POST(request: Request) {
 
   const templateId = formData.get("followUpTemplateId");
   const delay = formData.get("followUpDelayMinutes");
-  const choice = z.object({ templateId: z.string().trim().min(1), delayMinutes: z.coerce.number().int().positive() })
-    .safeParse({ templateId, delayMinutes: delay });
-  if ((templateId !== null || delay !== null) && !choice.success) {
-    return NextResponse.json({ error: "Choose a follow-up template and delay." }, { status: 400 });
+  const sendTime = formData.get("followUpSendTime");
+  const choice = z.object({
+    templateId: z.string().trim().min(1),
+    delayMinutes: z.coerce.number().int().positive(),
+    sendTime: z.string().optional(),
+    timeZone: z.string().optional()
+  }).safeParse({
+    templateId, delayMinutes: delay,
+    ...(sendTime !== null ? {
+      sendTime,
+      timeZone: payload.scheduleRule.type === "immediate"
+        ? formData.get("scheduleTimeZone")
+        : payload.scheduleRule.timeZone
+    } : {})
+  });
+  if ((templateId !== null || delay !== null || sendTime !== null) && !choice.success) {
+    return NextResponse.json({ error: "Check your follow-up template, delay and send time." }, { status: 400 });
   }
 
   let campaign;

@@ -69,6 +69,25 @@ describe("follow-up delivery worker", () => {
     }
   });
 
+  it("defers an early wake, then allows a morning reply before 24 hours on the next local date", async () => {
+    vi.useFakeTimers();
+    try {
+      m.initial.mockResolvedValue({ senderProfileId: "sender", userId: "owner", sentAt: new Date("2026-12-27T05:00:00Z") });
+      m.list.mockResolvedValue([{ ...item, original: { followUpHtml: "<p>Hi</p>" },
+        followUp: { ...item.followUp, delayMinutes: 1440, sendTime: "09:30:05", timeZone: "America/Phoenix" } }]);
+      const dueAt = new Date("2026-12-27T16:30:05Z");
+      vi.setSystemTime(dueAt.getTime() - 1000);
+      await processDueFollowUps();
+      expect(m.reserve).not.toHaveBeenCalled();
+      expect(m.update.mock.calls.at(-1)?.[0].data).toMatchObject({ dueAt, reason: "WAITING" });
+      vi.setSystemTime(dueAt);
+      await processDueFollowUps();
+      expect(m.post).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("allows the final day after a delayed wake", async () => {
     m.initial.mockResolvedValue({ senderProfileId: "sender", userId: "owner", sentAt: new Date(Date.now() - 10 * 86400000 - 5000) });
     await processDueFollowUps();

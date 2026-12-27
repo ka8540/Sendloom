@@ -390,12 +390,16 @@ Sendloom records a **confirmed send** — Gmail accepted the message — in the 
 
 ### Threaded sequence follow-ups
 
-In **Create a sequence → Message**, choose an optional **Follow-up template** from your saved templates. Under **Timing**, switch the follow-up on or off and use **−** or **+** to choose a delay of 1 to 10 days. Review shows the template and delay. The original email keeps its own schedule.
+In **Create a sequence → Message**, choose an optional **Follow-up template** from your saved templates. Under **Timing**, switch the follow-up on or off and use **−** or **+** to choose a delay of 1 to 10 days. The original email keeps its own schedule.
+
+- **Original time** is the default. Each day adds 24 hours to that recipient’s confirmed send time.
+- **Send at** lets you choose an hour, minute, second and AM/PM. Press **OK** to use that time or **Clear** to return to Original time. Review shows the template, day count and any chosen time and zone.
+- With a time selected, the delay counts calendar dates in the displayed time zone. For example, one day after a Monday afternoon send at a chosen time of 9 AM means Tuesday at 9 AM, even if fewer than 24 hours have passed.
 
 - The delay starts separately for each confirmed original send. A failed run can still have successful recipients. Paused sequences cannot send follow-ups.
 - Sendloom checks for replies and delivery problems before replying in the same Gmail conversation. Connect Gmail with read and send access. A missing contact field can skip that recipient's follow-up.
 - The compact card under **Recent recipient activity** shows a two-line excerpt and delivery counts. Closing the tab does not stop delivery.
-- The default wait is three days. Overdue replies are skipped once eleven full days have elapsed since the original send. Gmail pacing and daily limits can delay delivery. Set `FOLLOW_UP_MIN_DELAY_MINUTES` to enforce a longer minimum on new plans.
+- The default wait is three days. The chosen time is the earliest a follow-up can go out. Worker checks, Gmail pacing and daily limits can delay delivery. Unsent replies expire at the start of day 11. Set `FOLLOW_UP_MIN_DELAY_MINUTES` to enforce a longer minimum on new plans.
 
 **Preview sends real email.** Test with addresses you control. Preview and production use the Vercel queue trigger in `vercel.json`. Keep the authenticated campaign cron or `npm run scheduler` running as a fallback for each database. See the [delivery and rollout notes](documentation/DOCUMENTATION.md#threaded-follow-ups).
 
