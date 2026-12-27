@@ -469,3 +469,57 @@ export async function listGmailDsnCandidateIds(args: {
 
   return messages.slice(0, args.maxResults).map((message) => message.id);
 }
+
+// Gmail message IDs, thread IDs and RFC Message-IDs are different identifiers.
+// Read only envelope metadata, including for old sends without a stored thread.
+export class UnsafeReplyThread extends Error {
+  constructor() {
+    super("The original Gmail conversation changed or could not be verified.");
+  }
+}
+
+export async function verifyReplyThread(input: {
+  accessToken: string;
+  messageId: string;
+  threadId?: string | null;
+  sender: string;
+  recipient: string;
+}) {
+  async function metadata<T>(path: string, headers: string[]) {
+    const url = new URL(GMAIL_API_BASE_URL + "/" + path);
+    url.searchParams.set("format", "metadata");
+    for (const name of headers) url.searchParams.append("metadataHeaders", name);
+    const response = await fetch(url, {
+      headers: { Authorization: "Bearer " + input.accessToken },
+      cache: "no-store",
+      signal: AbortSignal.timeout(7000)
+    });
+    if (response.status === 404) throw new UnsafeReplyThread();
+    if (!response.ok) throw new Error("Unable to check Gmail conversation.");
+    return (await response.json()) as T;
+  }
+
+  const threadId = input.threadId ?? (await metadata<GmailMessageRef>(
+    "messages/" + encodeURIComponent(input.messageId), ["Message-ID"]
+  )).threadId;
+  if (!threadId) throw new UnsafeReplyThread();
+
+  type ThreadMessage = GmailMessageResponse & { labelIds?: string[] };
+  const thread = await metadata<{ id: string; messages?: ThreadMessage[] }>(
+    "threads/" + encodeURIComponent(threadId), ["Message-ID", "From", "To"]
+  );
+  // Even an archived reply, a DSN, a draft or a manual follow-up makes this
+  // unsafe. Never infer "no reply" from inbox polling or an empty response.
+  const original = thread.messages?.[0];
+  const headers = original?.payload?.headers;
+  const parent = getHeader(headers, "Message-ID")?.trim();
+  if (thread.id !== threadId || thread.messages?.length !== 1 ||
+      original?.id !== input.messageId || original.threadId !== threadId ||
+      !original.labelIds?.includes("SENT") || original.labelIds.includes("TRASH") ||
+      parseEmailAddress(getHeader(headers, "From")) !== input.sender.toLowerCase() ||
+      parseEmailAddress(getHeader(headers, "To")) !== input.recipient.toLowerCase() ||
+      !parent || !/^<[^<>\s@]+@[^<>\s@]+>$/.test(parent)) {
+    throw new UnsafeReplyThread();
+  }
+  return { threadId, parent };
+}

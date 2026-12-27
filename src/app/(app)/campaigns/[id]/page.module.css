@@ -697,6 +697,13 @@
   box-shadow: 0 10px 26px rgba(28, 42, 70, 0.065);
 }
 
+.activityColumn {
+  display: grid;
+  gap: 1rem;
+  align-self: start;
+  min-width: 0;
+}
+
 .jobPanel {
   width: 100%;
   max-width: 100%;

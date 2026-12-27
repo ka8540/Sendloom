@@ -272,6 +272,7 @@ const sendWorker = new Worker(
         campaignRunId: recipientJob.campaignRunId,
         recipientJobId: jobId,
         messageId: response.data?.id ?? null,
+        threadId: response.data?.threadId ?? null,
         attemptId: rfcMessageId
       });
       activeReservationId = null;

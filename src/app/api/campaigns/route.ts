@@ -11,6 +11,7 @@ import type { EmailAttachment } from "@/lib/provider";
 import { createRateLimitResponse, rateLimit } from "@/lib/rate-limit";
 import { findOrCreateAttachmentAsset, toAttachmentSnapshot } from "@/services/attachment-assets";
 import { CampaignLaunchBlockedError, createCampaignDraft, launchCampaign, processPendingCampaignWork } from "@/services/campaigns";
+import { FollowUpError } from "@/services/follow-ups";
 import { SequenceConcurrencyLimitError, SequenceStorageLimitError } from "@/services/sequence-limits";
 
 export const maxDuration = 60;
@@ -117,11 +118,20 @@ export async function POST(request: Request) {
     }
   }
 
+  const templateId = formData.get("followUpTemplateId");
+  const delay = formData.get("followUpDelayMinutes");
+  const choice = z.object({ templateId: z.string().trim().min(1), delayMinutes: z.coerce.number().int().positive() })
+    .safeParse({ templateId, delayMinutes: delay });
+  if ((templateId !== null || delay !== null) && !choice.success) {
+    return NextResponse.json({ error: "Choose a follow-up template and delay." }, { status: 400 });
+  }
+
   let campaign;
   try {
     campaign = await createCampaignDraft(
       {
         ...payload,
+        ...(choice.success ? { followUp: choice.data } : {}),
         prepareAttachments: async () => {
           attachments = [];
           for (const attachment of attachmentFiles) {
@@ -140,6 +150,7 @@ export async function POST(request: Request) {
       auth.user.id
     );
   } catch (error) {
+    if (error instanceof FollowUpError) return NextResponse.json({ error: error.message }, { status: error.status });
     if (error instanceof SequenceStorageLimitError) {
       return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
     }

@@ -1,5 +1,6 @@
 import MailComposer from "nodemailer/lib/mail-composer";
 
+import { verifyReplyThread } from "@/lib/gmail";
 import { env } from "@/lib/env";
 import type { FailureCode } from "@/lib/failures";
 import {
@@ -53,6 +54,7 @@ type SendArgs = {
   sender: SenderAuth;
   attachments?: EmailAttachment[];
   rfcMessageId?: string;
+  reply?: { messageId: string; threadId?: string | null };
   /** Called after all local preparation, immediately before the Gmail POST. */
   onSubmissionStart?: () => Promise<void>;
 };
@@ -68,6 +70,7 @@ const GMAIL_RECONNECT_PATTERNS = [
 ] as const;
 
 type GmailSendApiResponse = {
+  threadId?: string;
   id?: string;
   error?: GoogleApiErrorBody;
 };
@@ -141,7 +144,7 @@ export function generateRfcMessageId(fromEmail: string) {
   return `<${unique}@${domain}>`;
 }
 
-async function buildRawGmailMessage(args: SendArgs, rfcMessageId: string) {
+async function buildRawGmailMessage(args: SendArgs, rfcMessageId: string, parent?: string) {
   const attachments = args.attachments
     ? await Promise.all(args.attachments.map(getAttachmentPayload))
     : undefined;
@@ -152,6 +155,7 @@ async function buildRawGmailMessage(args: SendArgs, rfcMessageId: string) {
     subject: args.subject,
     html: args.html,
     messageId: rfcMessageId,
+    ...(parent ? { inReplyTo: parent, references: [parent] } : {}),
     attachments
   });
 
@@ -187,14 +191,15 @@ async function getGoogleAccessToken(sender: SenderAuth) {
   return tokens.access_token;
 }
 
-async function sendGmailMessage(raw: string, accessToken: string) {
+async function sendGmailMessage(raw: string, accessToken: string, threadId?: string) {
   const response = await fetch(GOOGLE_GMAIL_SEND_URL, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json"
     },
-    body: JSON.stringify({ raw })
+    body: JSON.stringify({ raw, threadId }),
+    ...(threadId ? { signal: AbortSignal.timeout(12000) } : {})
   });
 
   const payload = (await response.json().catch(() => ({}))) as GmailSendApiResponse;
@@ -223,19 +228,26 @@ export async function sendEmail(args: SendArgs) {
   const rfcMessageId = args.rfcMessageId ?? generateRfcMessageId(args.sender.fromEmail);
   try {
     accessToken = await getGoogleAccessToken(args.sender);
-    rawMessage = await buildRawGmailMessage(args, rfcMessageId);
   } catch (error) {
     if (isGmailReconnectError(error)) throw new Error(GMAIL_RECONNECT_ERROR);
     throw new DeliveryStageError(error instanceof Error ? error.message : String(error), "pre-send");
   }
+  const target = args.reply ? await verifyReplyThread({
+    ...args.reply, accessToken, sender: args.sender.fromEmail, recipient: args.to
+  }) : null;
   try {
+    rawMessage = await buildRawGmailMessage(args, rfcMessageId, target?.parent);
     await args.onSubmissionStart?.();
   } catch (error) {
+    if (args.reply) throw error;
     throw new DeliveryStageError(error instanceof Error ? error.message : String(error), "pre-send");
   }
   try {
-    const response = await sendGmailMessage(rawMessage, accessToken);
-    return { data: { id: response.id, rfcMessageId } };
+    const response = await sendGmailMessage(rawMessage, accessToken, target?.threadId);
+    if (target && response.threadId !== target.threadId) {
+      throw new DeliveryStageError("Gmail did not confirm the original thread.", "submission");
+    }
+    return { data: { id: response.id, threadId: response.threadId, rfcMessageId } };
   } catch (error) {
     if (error instanceof GmailSendError) {
       if (classifyGmailSendError(error).reason === "AUTHENTICATION_ERROR" && classifyGmailSendError(error).disposition === "Paused") {

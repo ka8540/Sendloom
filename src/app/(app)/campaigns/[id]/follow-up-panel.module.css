@@ -1,0 +1,112 @@
+.card {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 17px 20px;
+  background:
+    radial-gradient(ellipse at top left, color-mix(in srgb, var(--accent) 6%, transparent), transparent 70%),
+    var(--surface);
+}
+.card header,
+.card footer,
+.card footer span,
+.card footer small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.card header {
+  gap: 11px;
+}
+.card h2 {
+  font-size: 18px;
+  margin: 0;
+  letter-spacing: -0.035em;
+}
+.icon {
+  width: 33px;
+  height: 33px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft-strong);
+  color: var(--accent-strong);
+  border-radius: 10px;
+}
+.card small,
+.badge {
+  font-size: 12px;
+  color: var(--muted);
+}
+.badge {
+  margin-left: auto;
+  background: var(--surface-muted);
+  padding: 5px 10px;
+  border-radius: 20px;
+  text-align: center;
+}
+.badge[data-done="true"] {
+  color: var(--accent-strong);
+  background: var(--accent-soft-strong);
+}
+.copy {
+  min-width: 0;
+  border-left: 2px solid var(--accent);
+  padding-left: 12px;
+}
+.copy b {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+.copy p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 20px;
+  height: 40px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.card footer {
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--muted);
+  gap: 10px 20px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.card footer span:first-child svg {
+  color: var(--accent-strong);
+}
+.card footer strong {
+  color: var(--text);
+  font-size: 14px;
+}
+.card footer small {
+  margin-left: auto;
+}
+@media (max-width: 640px) {
+  .card {
+    padding: 14px;
+  }
+  .card footer {
+    gap: 10px;
+  }
+  .card footer small {
+    margin: 0;
+  }
+  .badge {
+    font-size: 11px;
+    padding: 4px 7px;
+  }
+}

@@ -11,6 +11,8 @@ import {
   Users
 } from "lucide-react";
 
+import { followUpSummary } from "@/services/follow-ups";
+import { FollowUpPanel } from "./follow-up-panel";
 import { ActiveRunRefresher } from "@/components/active-run-refresher";
 import { CampaignBounceCheckButton } from "@/components/campaign-bounce-check-button";
 import { CampaignLaunchButton } from "@/components/campaign-launch-button";
@@ -217,6 +219,7 @@ export default async function CampaignDetailPage({
           scheduledFor: true,
           startedAt: true,
           updatedAt: true,
+          followUp: { select: { runId: true } },
           progressSnapshot: true
         }
       }
@@ -335,6 +338,9 @@ export default async function CampaignDetailPage({
       : Promise.resolve([]),
   ]);
 
+  const followUp = displayRun?.followUp
+    ? await followUpSummary({ runId: displayRun.id, userId: user.id, campaignId: campaign.id })
+    : null;
   const senderNeedsReconnect = !campaign.senderProfile.oauthRefreshToken;
   const isActiveRun = latestRun ? ["QUEUED", "WAITING_FOR_SLOT", "RUNNING"].includes(latestRun.status) : false;
   const isWaitingForSlot = latestRun?.status === "WAITING_FOR_SLOT" || campaign.status === "WAITING_FOR_SLOT";
@@ -776,34 +782,46 @@ export default async function CampaignDetailPage({
           />
         </article>
 
-        <article
-          className={`${styles.panel} ${styles.jobPanel}`}
-          data-tour-sequence-detail="recipient-activity"
-        >
-          <div className={styles.panelHeader}>
-            <div>
-              <h2>Recent recipient activity</h2>
-              {isFromPreviousRun ? <p className={styles.panelNote}>Last completed run</p> : null}
+        <div className={styles.activityColumn}>
+          <article
+            className={`${styles.panel} ${styles.jobPanel}`}
+            data-tour-sequence-detail="recipient-activity"
+          >
+            <div className={styles.panelHeader}>
+              <div>
+                <h2>Recent recipient activity</h2>
+                {isFromPreviousRun ? <p className={styles.panelNote}>Last completed run</p> : null}
+              </div>
             </div>
-          </div>
 
-          {recipientJobCount && displayRun ? (
-            <RecipientActivity
+            {recipientJobCount && displayRun ? (
+              <RecipientActivity
+                campaignId={campaign.id}
+                runId={displayRun.id}
+                initialItems={recipientActivityItems}
+                initialPage={1}
+                totalCount={recipientJobCount}
+                pageSize={RECIPIENT_ACTIVITY_PAGE_SIZE}
+              />
+            ) : (
+              <div className={styles.emptyState}>
+                {isFromPreviousRun
+                  ? "No recipient activity recorded for this run yet."
+                  : "Launch the sequence to start seeing recipient activity here."}
+              </div>
+            )}
+          </article>
+          {displayRun && followUp?.scheduled ? (
+            <FollowUpPanel
+              key={displayRun.id}
               campaignId={campaign.id}
               runId={displayRun.id}
-              initialItems={recipientActivityItems}
-              initialPage={1}
-              totalCount={recipientJobCount}
-              pageSize={RECIPIENT_ACTIVITY_PAGE_SIZE}
+              initial={followUp}
+              paused={isPausedRun}
+              active={["RUNNING", "QUEUED", "PAUSED", "WAITING_FOR_SLOT"].includes(displayRun.status)}
             />
-          ) : (
-            <div className={styles.emptyState}>
-              {isFromPreviousRun
-                ? "No recipient activity recorded for this run yet."
-                : "Launch the sequence to start seeing recipient activity here."}
-            </div>
-          )}
-        </article>
+          ) : null}
+        </div>
       </section>
     </div>
   );

@@ -165,6 +165,7 @@ async function collectConfirmedSends(
       select: {
         id: true,
         sentAt: true,
+        kind: true,
         messageId: true,
         recipientJobId: true,
         campaignId: true
@@ -173,6 +174,9 @@ async function collectConfirmedSends(
     const ledgerRecipientJobIds = [
       ...new Set(
         ledgerEntries
+          // A reply has its own send event. It must not hide an older initial
+          // send that is only represented by the original recipient row.
+          .filter((entry) => entry.kind !== "FOLLOW_UP")
           .map((entry) => entry.recipientJobId)
           .filter((recipientJobId): recipientJobId is string => Boolean(recipientJobId))
       )
