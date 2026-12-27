@@ -101,9 +101,19 @@
   border: 1px solid var(--line);
   border-radius: 14px;
 }
-.field:focus-within {
-  border-color: var(--field-focus);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+/* Show focus on the note label without framing the editable text twice. */
+.field textarea:focus-visible {
+  box-shadow: none;
+}
+.field:has(textarea:focus-visible) .meta:first-child > span {
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+@media (forced-colors: active) {
+  .field textarea:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 }
 .meta,
 .actions {
