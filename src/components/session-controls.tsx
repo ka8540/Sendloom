@@ -51,7 +51,7 @@ export function SessionControls({
         type="button"
         onClick={() => void performLogout()}
         disabled={pending}
-        title={collapsed || utilityNav ? "Log out" : undefined}
+        title={collapsed ? "Log out" : undefined}
       >
         <LogOut aria-hidden="true" />
         <span>{pending ? "Signing out..." : "Log out"}</span>
