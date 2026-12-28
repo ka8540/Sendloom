@@ -50,7 +50,7 @@ describe("admin command center navigation", () => {
 describe("expanded Analysis navigation", () => {
   it("renames only the Analysis overview label to Summary", () => {
     expect(operatorNavBlock()).toContain('{ href: "/workspace" as Route, label: "Overview"');
-    expect(NAV_SOURCE).toContain('{ href: "/analysis" as Route, label: "Summary", icon: LayoutDashboard }');
+    expect(NAV_SOURCE).toContain('{ href: "/analysis" as Route, label: "Summary" }');
     expect(ANALYSIS_WORKSPACE_SOURCE).toContain('overview: { label: "Summary"');
     expect(ANALYSIS_WORKSPACE_SOURCE).toContain('href: "/analysis" as Route');
   });
@@ -60,7 +60,7 @@ describe("expanded Analysis navigation", () => {
     expect(NAV_SOURCE).toContain('className={`nav-item nav-analysis-toggle${active ? " is-active" : ""}`}');
     expect(NAV_SOURCE).toContain("aria-expanded={analysisOpen}");
     expect(NAV_SOURCE).toContain("aria-controls={ANALYSIS_NAVIGATION_ID}");
-    expect(NAV_SOURCE).toContain('className="nav-analysis-back"');
+    expect(NAV_SOURCE).toContain('aria-label={`${analysisOpen ? "Collapse" : "Expand"} Analysis navigation`}');
     expect(NAV_SOURCE).toContain("<ChevronDown");
     expect(NAV_SOURCE).toContain("hidden={!analysisOpen}");
   });

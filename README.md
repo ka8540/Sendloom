@@ -35,7 +35,7 @@ The UI is branded **Sendloom**. The npm package name in `package.json` is still 
 
 ## Current product surface
 
-The expanded operator sidebar (`src/components/nav.tsx`) groups Overview and Discover under **Workspace**, Imports, Templates, and Sequences under **Outreach**, and Analysis under **Reports**. Collapsing the sidebar hides the headings and keeps the icons in the same order. On desktop windows up to 1024px tall, Analysis opens a single list of five reports in the sidebar. Choose **Back to menu** or press **Escape** while focused in that list to return to the main links. Taller desktop windows keep the reports inline.
+The expanded operator sidebar (`src/components/nav.tsx`) groups Overview and Discover under **Workspace**, Imports, Templates, and Sequences under **Outreach**, and Analysis under **Reports**. Collapsing the sidebar hides the headings and keeps the icons in the same order. Analysis expands in place below Reports. Its five links stay in one column alongside the rest of the menu. Shorter desktop windows use a single footer row for Account, theme and Log out. If the links exceed the available height, only the middle navigation scrolls.
 
 | Nav item | Route | What it is |
 | --- | --- | --- |
