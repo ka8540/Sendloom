@@ -58,7 +58,7 @@ The October 8, 2026 dependency-security release and a later alert snapshot are r
 
 Sendloom is a full-stack outreach operations platform where users import contacts, write templates, connect Gmail, build sequences, schedule sends, track recipient activity, and manage controlled business outreach.
 
-In production terms, Sendloom is the system of record for a user's outbound run. A sequence is assembled from an import, a mapping, a template, a connected Gmail sender, optional attachments, and a schedule. The platform validates that configuration, creates recipient-level jobs, sends through the user's OAuth-connected Gmail account, records delivery state, applies retry and pacing rules, and surfaces opens, clicks, replies, failures, and safety pauses back into the dashboard.
+In production terms, Sendloom is the system of record for a user's outbound run. A sequence is assembled from an import, a mapping, a template, a connected Gmail sender, optional attachments, and a schedule. The platform validates that configuration, creates recipient-level jobs, sends through the user's OAuth-connected Gmail account, records delivery state, applies retry and pacing rules, and surfaces open signals, matched replies, failures, and safety pauses back into the dashboard.
 
 The current codebase is a Next.js App Router application with React, TypeScript, Prisma, PostgreSQL, Redis, BullMQ-compatible queues, Gmail OAuth, a retained Hunter integration, Discover prospect discovery, optional OpenAI assistance, Recharts visualizations, and local or Cloudflare R2 object storage. The active operator product surface includes Overview, Discover, Imports, Templates, Sequences, Analysis, and Account. Finder/Hunter.io is on hold in the user interface; its implementation and data remain available for a future decision.
 
@@ -79,7 +79,7 @@ The main workflow is:
 5. Create a template in plain text, HTML, or JSON.
 6. Connect a Gmail sender through Google OAuth.
 7. Create, validate, launch, schedule, or retry a sequence.
-8. Monitor progress, replies, opens, clicks, failures, and safety pauses.
+8. Monitor progress, replies, open signals, failures, and safety pauses.
 
 Sendloom is not:
 
@@ -170,7 +170,7 @@ Feature commit `8df4224` adds purpose-bound, one-time email OTP challenges for e
 
 | Inferred Version | Meaning | Representative State |
 | --- | --- | --- |
-| V1 | Initial usable Sendloom product | Import files, map fields, create templates, connect Gmail, build sequences, track opens/clicks/replies, and monitor dashboards. |
+| V1 | Initial usable Sendloom product | Import files, map fields, create templates, connect Gmail, build sequences, track opens and replies, and monitor dashboards. |
 | V1.x | Workflow expansion | Finder/Hunter, saved templates, template formats, AI/spam assistance, admin controls, manual onboarding, schedule editing, R2, CSRF/rate limiting, and improved dashboards. |
 | V2/current | Production hardening | Gmail daily cap, per-sender pacing, large-sequence resilience, retry failed recipients, audit log, eligibility/anti-abuse controls, secure email OTP for signup/password writes, redesigned auth/landing/legal surfaces, and admin health/activity. |
 
@@ -410,7 +410,9 @@ Production notes:
 
 Public legal pages live at `/terms`, `/privacy`, and `/abuse`. These pages include 18+ requirements, lawful-use language, recipient-data expectations, Google data boundaries, anti-abuse rules, and legal review notices.
 
-Production note: this document describes product behavior and repository contents. It is not legal advice.
+The December 28, 2026 policy edits share release group `2026-12-28-outreach-disclosures`. Review the three summaries in `src/lib/legal-policies.ts` before merging. The production policy processor can send one combined account notice when enabled. See [Updating a legal policy](../README.md#updating-a-legal-policy).
+
+This document describes product behavior and repository contents. It is not legal advice.
 
 ### Admin
 
@@ -448,7 +450,7 @@ flowchart TD
     N -->|No| P["Launch now, schedule once, or set recurring"]
     P --> Q["Background processing and cron advance work"]
     Q --> R["Gmail send with daily cap and per-sender pacing"]
-    R --> S["Monitor recipients, opens, clicks, replies, retries"]
+    R --> S["Monitor recipients, opens, replies, retries"]
     S --> T["Pause/resume/retry failed recipients if needed"]
 ```
 
@@ -1494,7 +1496,7 @@ Secrets rotation:
 | Retained Hunter API unavailable | A direct call to a legacy lookup API returns an error; the Discover UI is unaffected by this old API path. | Missing key, invalid key, Hunter 429/5xx, malformed domain. | `/api/email-finder` or `/api/domain-search` response and server logs. | For approved legacy maintenance, verify the stored key, rate limit, and normalized domain. Do not direct normal users to the dormant Finder UI. |
 | Admin restriction issue | User cannot call APIs or launch sequences. | Admin toggled restriction/capability or `restrictedAt` set. | `/admin/users`, `/admin/users?status=restricted`, `User` flags, `AuditLog`. | Admin unrestricts or re-enables specific capability. |
 | Eligibility gate issue | User loops to `/verify-eligibility` or API returns forbidden. | Missing acceptance timestamps, self-reported ineligible, or restricted. | `User` compliance fields, `/api/auth/eligibility-status`, audit logs. | If eligible, complete gate; if incorrectly restricted, admin reviews and unrestricts. Blocked under-18 self-report should not be bypassed casually. |
-| Tracking not updating | Opens/clicks do not appear. | Email client blocks images, token expired/invalid, tracking secret rotated, click target rejected. | Tracking route logs, `RecipientJob.status`, `TRACKING_SECRET`, recipient email client behavior. | Do not rely on tracking as definitive; verify secret rotation impact. |
+| Tracking not updating | Open signals or signed click events do not appear. | Email client blocks images, token expired/invalid, tracking secret rotated, click target rejected. Ordinary sequence links are not automatically tracked. | Tracking route logs, `RecipientJob.status`, `TRACKING_SECRET`, recipient email client behavior. | Do not rely on tracking as definitive; verify secret rotation impact. |
 | Replies not syncing | Reply count remains zero. | Gmail readonly scope missing/revoked, sync interval, Gmail API issue, reply lacks reference headers/thread match. | `SenderProfile.lastReplySyncAt`, `lastReplySyncError`, `InboundReply`, cron response `replySync`. | Reconnect sender with readonly scope, run cron, inspect sync error. |
 | Retry failed unavailable | Retry button returns no failures/run active/sender disconnected. | Latest run active/paused, no eligible failed jobs, sender disconnected, daily cap active. | `/api/campaigns/[id]/retry-failed` response, latest `CampaignRun`, `RecipientJob.metadata`. | Wait for active run, resume paused sequence, reconnect sender, or wait for daily cap reset. |
 | Validation blocks launch | Launch returns 409 with validation report. | Missing sender/import/mapping/template/schedule/storage/system config. | Validation UI, `validationSnapshot`, `/api/campaigns/[id]/validate`. | Fix primary blocker and revalidate. |
@@ -2792,7 +2794,7 @@ Gmail can accept a send and only later receive an asynchronous bounce from Mail 
 
 - Sending uses `gmail.send`; bounce detection additionally requires the mailbox-read scope `gmail.readonly` (already part of `GOOGLE_CONNECT_SCOPES`, shared with reply sync). `gmail.metadata` is not sufficient — DSN bodies (`message/delivery-status` parts) are unreadable in metadata format, and `https://mail.google.com/` is deliberately NOT requested.
 - Senders connected before the read scope keep sending normally. Their capability shows **Permission required** until they reconnect (`SenderProfile.oauthScope` records what was actually granted; `senderHasBounceReadScope` checks it).
-- Google verification/consent copy must state: Sendloom reads only automated delivery-failure notifications (and replies to messages it sent) — never other mailbox content. See the Privacy page (`/privacy`, "How we use Google user data").
+- Keep Gmail disclosures consistent with `/privacy`. Reply matching checks recent inbox headers before the app knows which messages relate to a sequence. Matched replies can include a snippet. Bounce detection checks headers before fetching suspected delivery reports in full. Follow-up checks use the original thread’s metadata.
 
 ### Architecture
 

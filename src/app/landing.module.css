@@ -290,7 +290,7 @@
 }
 
 /* Marks are the vendors' own multi-colour artwork. Held at a slight
-   desaturation so five brand palettes do not out-shout the single emerald
+   desaturation so the brand palettes do not out-shout the single emerald
    accent, and released to full colour on hover. */
 .stripItem {
   display: inline-flex;
@@ -308,9 +308,7 @@
   color: var(--text);
 }
 
-/* Each mark keeps its own aspect ratio inside a square box (Drive's artwork
-   is 87.3x78, the rest are square), so they sit on a shared optical size
-   without any being stretched. */
+/* Each mark keeps its own aspect ratio inside a square box. */
 .stripMark {
   display: block;
   flex-shrink: 0;

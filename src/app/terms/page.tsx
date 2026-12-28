@@ -10,7 +10,7 @@ const highlights = [
   {
     label: "Connected senders",
     value: "Your responsibility",
-    detail: "You remain responsible for the messages sent from the Gmail account you connect."
+    detail: "You are responsible for the first email and any follow-up sent from your Gmail account."
   },
   {
     label: "Enforcement",
@@ -60,7 +60,7 @@ export default function TermsPage() {
       commitments={[
         "Use the service for lawful outreach and real workflow operations.",
         "Keep control of your login and any connected sender accounts.",
-        "Expect platform protections when activity puts the service or other users at risk.",
+        "Honor opt-out requests before sending again.",
         "Comply with the Anti-Abuse Policy when conducting outreach."
       ]}
       description="These Terms of Service govern your use of Sendloom and outline the responsibilities that come with account access, connected senders, and lawful outreach activity."

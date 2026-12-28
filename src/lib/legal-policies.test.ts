@@ -19,19 +19,19 @@ describe("legal policy registry", () => {
 
   it("releases the changed policies together with new content fingerprints", () => {
     const previousReleaseHashes = {
-      terms: "f2464b731634b12ce6dcdc79d6d26133be7709f5cf31ceb036e3cead378a1999",
-      privacy: "9b51c8de4c92ad8b2dcc729d1c0f2a866547a11677f8b4fc5939f0180dd20610",
-      abuse: "d6be738343438cd62c528692c068913182c8dface24bceff1dcfeabc8654bc4b"
+      terms: "4872d0ea671e71f9aeeaeaae848e9fc9808822e4b217b64bede6c9eda4a44a7d",
+      privacy: "dd11ca1e935364ab4c9150f8c35c3f5f63df59845cc52cae650409a10003562f",
+      abuse: "a177069f1a5ced41b914a69315b6ad63e28af758e098f1738a97bc129b5015fe"
     } as const;
 
     expect(validateLegalPolicyRegistry()).toEqual([]);
     expect(new Set(LEGAL_POLICY_LIST.map((policy) => policy.releaseGroup))).toEqual(
-      new Set(["2026-10-02-account-deletion"])
+      new Set(["2026-12-28-outreach-disclosures"])
     );
     for (const policy of LEGAL_POLICY_LIST) {
-      expect(policy.version).toBe("2026-10-02");
-      expect(policy.releaseGroup).toBe("2026-10-02-account-deletion");
-      expect(policy.lastUpdated).toBe("October 2, 2026");
+      expect(policy.version).toBe("2026-12-28");
+      expect(policy.releaseGroup).toBe("2026-12-28-outreach-disclosures");
+      expect(policy.lastUpdated).toBe("December 28, 2026");
       expect(policy.changeSummary.length).toBeGreaterThan(0);
       expect(policy.sections.length).toBeGreaterThan(0);
       expect(computeLegalPolicyContentHash(policy)).toMatch(/^[a-f0-9]{64}$/);

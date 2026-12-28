@@ -113,10 +113,11 @@ describe("landing integration marks", () => {
     expect(MARKS_SOURCE).toContain('fill="#4caf50"');
   });
 
-  it("keeps every integration named for screen readers", () => {
-    for (const name of ["Gmail", "Google Workspace", "Google Sheets", "Microsoft Excel", "Google Drive"]) {
+  it("names connected senders and distinguishes file uploads from cloud integrations", () => {
+    for (const name of ["Gmail", "Google Workspace", "Excel uploads (.xlsx)"]) {
       expect(MARKS_SOURCE).toContain(`name: "${name}"`);
     }
+    expect(MARKS_SOURCE).not.toMatch(/Google Sheets|Google Drive/);
   });
 });
 

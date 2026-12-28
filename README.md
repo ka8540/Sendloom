@@ -363,6 +363,10 @@ Old admin URLs remain as redirects: `/admin/restrictions` → `/admin/users?stat
 
 `/` (landing), `/product` (Product Tour), `/login`, `/signup`, `/faq`, `/privacy`, `/terms`, `/abuse`, `/verify-eligibility`, plus the token routes `/track/open/[token]`, `/track/click/[token]`, and `/unsubscribe/[token]`. Email/password signup is a two-stage flow: credentials first, then the six-digit code sent to that email. Google signup/login is unchanged.
 
+The public tour and FAQ distinguish connected Gmail and Google Workspace senders from CSV and XLSX uploads. Download a file first when working in Google Sheets or Drive. Each sequence run supports one optional follow-up in the original thread after 1 to 10 days. A scheduled start and a rolling Gmail quota do not set daily working hours.
+
+The initial email can signal an open through a tracking image. The signed click and unsubscribe routes exist, but the sequence sender does not automatically wrap ordinary links or insert an unsubscribe link. Honor opt-outs before sending again. Run `npm test -- src/app/public-claims.test.ts` to check the public examples and disclosures.
+
 The landing page’s Data section uses split-view previews to show CSV field mapping, Discover results, and contact review. The previews use sample data and never add contacts to a workspace.
 
 In **Workflow**, scroll through **Write**, **Send**, and **Follow up** or choose a step. Try **Preview** to see how sample names and companies appear in an email. The demo never sends mail or connects to your inbox.

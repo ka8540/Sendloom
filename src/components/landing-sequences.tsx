@@ -44,7 +44,7 @@ const steps = [
     name: "Follow up",
     title: "Follow up on",
     accent: "your schedule.",
-    body: "Give Maya a few days to reply. Choose when to follow up, and pause the sequence if she gets back to you.",
+    body: "Schedule one follow-up 1 to 10 days later. If Maya replies before then, Sendloom skips it.",
     action: "Back to the start",
     pose: "clock",
     tip: "Give it three days."

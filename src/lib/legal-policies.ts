@@ -83,7 +83,7 @@ const termsSections = [
     title: "Recipient data and outreach rules",
     bullets: [
       "You must have a lawful basis for the contact lists you upload and use with Sendloom.",
-      "You must honor unsubscribe and opt-out requests from recipients.",
+      "You must honor unsubscribe and opt-out requests, including those received by reply. Sendloom checks existing suppressions but does not automatically insert an unsubscribe link in sequence emails.",
       "You must not use Sendloom to contact individuals known or believed to be minors.",
       "Sendloom may restrict or suspend accounts that violate these outreach rules."
     ]
@@ -107,7 +107,7 @@ const termsSections = [
     id: "ai-assisted-features",
     title: "AI-Assisted Features",
     paragraphs: [
-      "Sendloom may provide AI-assisted and automated features, including tools that generate or refine outreach content, analyze deliverability or spam risk, resolve company or domain information, classify professional roles, search for or parse public-source URLs, infer Discover email formats, generate inferred email addresses, or suggest workflow improvements.",
+      "Sendloom uses AI and automation to help edit email copy, check for spam risks, identify companies and professional roles, analyze public sources, infer work addresses, and suggest LinkedIn connection notes. You decide whether to send a connection request on LinkedIn.",
       "AI-assisted outputs are provided for convenience and productivity only. They are not legal, compliance, employment, financial, or other professional advice and may be inaccurate, incomplete, outdated, inappropriate, or unsuitable for your use."
     ],
     bullets: [
@@ -127,7 +127,8 @@ const termsSections = [
     title: "Google and connected email accounts",
     paragraphs: [
       "If you connect a Google account or Gmail sender, you authorize Sendloom to use the granted access only for the functionality you requested inside the product.",
-      "You remain responsible for the messages sent from your connected account."
+      "You remain responsible for the messages sent from your connected account, including any scheduled follow-up. A sequence run supports one optional follow-up in the original thread. Sendloom skips it when it detects a reply.",
+      "Gmail acceptance does not guarantee inbox delivery. An open signal means an image loaded. It cannot confirm that a person read your email."
     ]
   },
   {
@@ -210,7 +211,7 @@ const privacySections = [
       "Email-verification data, including the account email address, temporary verification or challenge information, and security and rate-limit metadata needed to confirm email control and prevent abuse.",
       "Password-recovery information, including the account email address, temporary verification challenges, temporary recovery authorization information, attempt and resend information, timestamps, and related security metadata needed to complete and protect the recovery process.",
       "Google profile information such as your name, email address, and profile image when you sign in with Google.",
-      "Connected Gmail account information needed to send email on your behalf after you explicitly authorize it.",
+      "Connected sender details, Google authorization tokens, and message and thread identifiers used to send email and match replies and delivery reports.",
       "Templates, imports, uploaded files, mappings, sender profiles, campaigns, and suppression records that you create inside Sendloom.",
       "AI and automated-feature data such as prompts, template and email content, spam-check inputs and results, prospect or company information, source URLs, inferred email-format evidence, feature outputs, and related usage metadata.",
       "Usage and operational data needed to keep the service secure, reliable, and functioning correctly."
@@ -228,14 +229,22 @@ const privacySections = [
     id: "google-user-data",
     title: "How we use Google user data",
     bullets: [
-      "To sign you into your Sendloom account when you choose Google sign-in.",
-      "To connect a Gmail sender that you choose and send emails from that account inside the product.",
-      "To read replies to messages Sendloom sent for you, so sequences can stop following up after a response.",
-      "To read automated delivery-status notifications (bounce messages from Mail Delivery Subsystem) so invalid addresses can be marked skipped and excluded from future sends. Sendloom inspects only messages that look like automated delivery reports, keeps only structured failure details (recipient address, failure code, category), and never stores the message body.",
-      "To store the minimum Google account details needed to identify the connected sender and maintain your session."
+      "When you choose Google sign-in, Sendloom uses your Google profile and verified email address to sign you in.",
+      "When you connect a Gmail sender, Sendloom requests permission to send mail and read-only access to the mailbox. It uses these permissions to send your messages, check for replies and delivery failures, and keep follow-ups in the original thread.",
+      "To find replies, Sendloom lists recent inbox messages and checks headers such as sender, subject, date, and reply references. This check can include messages unrelated to Sendloom before a match is known. For matched replies, Sendloom stores the sender address, subject, timestamps, message and thread identifiers, reply references, and a short snippet when Gmail provides one.",
+      "To detect bounces, Sendloom checks message headers and can retrieve the full message when it appears to be a delivery report. It records details such as the affected address, failure category, status code, and sanitized diagnostic text so it can flag failures and suppress invalid addresses.",
+      "Before sending a follow-up, Sendloom checks the original thread’s message identifiers and sender and recipient headers. It skips the follow-up if the thread has changed or the original message cannot be confirmed."
     ],
     note:
-      "Sendloom does not read, store, or index your other mailbox content. Sendloom does not use Google user data for advertising, does not sell Google user data, and does not use Google user data (including mailbox content) to train generalized AI or machine learning models or to discover new contacts."
+      "Sendloom does not use Google user data for advertising, does not sell Google user data, and does not use Google user data (including mailbox content) to train generalized AI or machine learning models or to discover new contacts."
+  },
+  {
+    id: "outreach-activity",
+    title: "Email activity and open signals",
+    paragraphs: [
+      "Sendloom records the status of each send. The initial email can include a small tracking image linked to the recipient and message. When the image loads, Sendloom can mark the message as opened. Email services may load images automatically or block them, so an open signal cannot confirm that someone read the message.",
+      "Sendloom does not automatically rewrite links in sequence emails to track clicks. It checks recorded suppressions before sending and does not automatically add an unsubscribe link."
+    ]
   },
   {
     id: "how-we-use-information",
@@ -245,10 +254,10 @@ const privacySections = [
       "To authenticate you and maintain a secure login session.",
       "To verify control of the account email during email-and-password registration and security-sensitive password actions.",
       "To verify control of the account email, authorize a replacement password, and protect the Forgot Password and password-recovery process.",
-      "To deliver verification, security, and important policy-update communications to your account email.",
+      "To send verification codes, security messages, service notices, policy changes, and product updates to your account email.",
       "To let you create templates, upload lists, connect senders, and launch sequences.",
-      "To process email delivery activity, track statuses, and apply suppressions.",
-      "To provide AI-assisted and automated features, including content generation and refinement, classification, public-source analysis, email-format inference, and deliverability or spam-risk analysis.",
+      "To record sending activity, open signals, replies, and failures and to skip suppressed addresses.",
+      "To provide AI-assisted and automated features, including content generation and refinement, classification, public-source analysis, email-format inference, and spam-risk checks.",
       "To protect the service against abuse, unauthorized access, and operational failures."
     ]
   },
@@ -267,6 +276,7 @@ const privacySections = [
     title: "Account and service email delivery",
     paragraphs: [
       "Sendloom uses a transactional email service provider, currently Resend, to deliver operational account and service communications. These communications may include account verification codes, password-recovery verification codes, other password or security verification messages, important policy-update notices, and deletion-related confirmations.",
+      "Sendloom can also email you about service interruptions, maintenance, and product updates through Resend. For these mailings, Sendloom can retain the announcement, the recipient’s account reference and email address, delivery status, provider identifiers, timestamps, and retry information.",
       "To deliver these messages, the provider may process your account email address, the message content, and delivery metadata needed to route, deliver, secure, and troubleshoot the email.",
       "When you delete an account or submit a full-data deletion request, Sendloom attempts to send a farewell, request-received, or completion email as applicable. Email delivery can fail without reversing a completed deletion. These account and service communications use Sendloom's transactional email service, not a Gmail sender account that you connect for outreach."
     ]
@@ -284,8 +294,9 @@ const privacySections = [
     id: "artificial-intelligence-and-automated-features",
     title: "Artificial Intelligence and Automated Features",
     paragraphs: [
-      "Sendloom includes AI-assisted and automated features that may help generate, rewrite, analyze, classify, summarize, infer, or improve content and workflows. Depending on the feature, this may include email and template generation or refinement, automated deliverability or spam-risk analysis, company or domain resolution, role classification, public-source and source URL parsing, Discover email-format inference, generated or inferred email addresses, and related workflow suggestions.",
+      "Sendloom uses AI and automation for email editing, spam-risk checks, company and role identification, public-source analysis, work email inference, and LinkedIn connection notes.",
       "To provide these features, Sendloom may process information you provide, upload, import, connect, or generate through the service. This information may include account information, prompts, templates and email content, imported contact lists, prospect or company information, professional roles or titles, domains, public professional data, source URLs and public-source evidence, deliverability or spam-check inputs and results, feature outputs, and usage metadata.",
+      "For a suggested LinkedIn connection note, Sendloom sends the company name and professional role to OpenAI. It can cache the suggested text for up to 30 days for the same account, company, and role. Sendloom adds the greeting separately.",
       "Some AI-assisted features may rely on third-party AI, model, web-search, or infrastructure providers acting as service providers or subprocessors. These providers may process inputs, outputs, and related metadata to provide, secure, support, and troubleshoot the features, subject to their applicable contractual and policy terms.",
       "Sendloom may log or retain limited prompts, outputs, related metadata, errors, and usage events as needed for security, debugging, abuse prevention, quality assurance, and operation of the service. Retention may vary based on the feature, operational need, account status, provider arrangements, and legal requirements.",
       "Do not submit sensitive personal information, confidential information, or data you are not authorized to use unless it is necessary for your use of the service and you are authorized to provide it.",
@@ -363,7 +374,7 @@ const privacySections = [
     id: "data-minimization",
     title: "Data minimization",
     paragraphs: [
-      "Sendloom does not collect exact date of birth, unnecessary location data, device fingerprints, or behavioral analytics from users who have not completed eligibility verification.",
+      "Sendloom asks you to confirm that you are at least 18 without requesting your exact birth date. Vercel Web Analytics and Speed Insights can collect page views and performance measurements, including on public pages before sign-in or eligibility confirmation.",
       "Data needed for fraud prevention, security, or legal compliance may be retained regardless of verification status."
     ]
   },
@@ -371,7 +382,7 @@ const privacySections = [
     id: "sharing",
     title: "How data is shared",
     paragraphs: [
-      "Sendloom shares data only with service providers and infrastructure partners needed to operate the app, such as authentication, hosting, database, storage, and transactional email delivery services. The current provider for account and service email delivery is Resend.",
+      "Sendloom shares data only with service providers and infrastructure partners needed to operate the app, including providers for authentication, hosting, data storage, analytics, Discover searches, and email delivery. The current provider for account and service email delivery is Resend.",
       "For AI-assisted features, Sendloom may share relevant inputs, outputs, and related metadata with third-party AI, model, web-search, and infrastructure providers that process the information on our behalf as service providers or subprocessors.",
       "We do not sell your personal information."
     ]
@@ -439,6 +450,7 @@ const abuseSections = [
     id: "enforcement",
     title: "Enforcement",
     paragraphs: [
+      "Sendloom limits verification attempts, spaces out sends, applies sending limits per connected inbox, and skips suppressed addresses. These safeguards cannot detect every violation. You must honor opt-out requests even if an address has not been suppressed.",
       "When Sendloom identifies a violation, the account may be restricted, suspended, or permanently terminated depending on severity.",
       "Sendloom reserves the right to restrict first and investigate second when the potential for harm is immediate.",
       "Deleting an account does not erase sanitized audit or security history that Sendloom retains to investigate abuse and protect the service."
@@ -448,7 +460,7 @@ const abuseSections = [
     id: "reporting",
     title: "Reporting abuse",
     paragraphs: [
-      "Report abuse or misuse through the support contact listed on this site.",
+      "Report abuse or misuse by emailing ka8540@g.rit.edu.",
       "If you have received unwanted communication sent through Sendloom, please include the sender email and message details in your report."
     ]
   },
@@ -485,12 +497,12 @@ export const LEGAL_POLICIES = {
     id: "terms",
     title: "Terms of Service",
     path: "/terms",
-    version: "2026-10-02",
-    releaseGroup: "2026-10-02-account-deletion",
-    lastUpdated: "October 2, 2026",
+    version: "2026-12-28",
+    releaseGroup: "2026-12-28-outreach-disclosures",
+    lastUpdated: "December 28, 2026",
     changeSummary: [
-      "Added the two user-requested account deletion choices and their different effects on outreach data.",
-      "Explained review and processing for eligible private-data deletion, including retained security history."
+      "Clarified how the optional follow-up works, what a send or open signal means, and how to handle opt-out requests.",
+      "Explained that you review suggested LinkedIn notes and send invitations yourself."
     ],
     sections: termsSections
   },
@@ -498,13 +510,12 @@ export const LEGAL_POLICIES = {
     id: "privacy",
     title: "Privacy Policy",
     path: "/privacy",
-    version: "2026-10-02",
-    releaseGroup: "2026-10-02-account-deletion",
-    lastUpdated: "October 2, 2026",
+    version: "2026-12-28",
+    releaseGroup: "2026-12-28-outreach-disclosures",
+    lastUpdated: "December 28, 2026",
     changeSummary: [
-      "Explained what account-only and full private-data deletion remove or retain.",
-      "Clarified review, stored-file deletion, shared Discover data, and sanitized audit history.",
-      "Added deletion-related transactional email details and removed an unsupported onboarding purge timeframe."
+      "Explained which Gmail headers we check, how we identify replies and bounces, and what we store.",
+      "Described open tracking, site analytics, product update emails, and how we generate and reuse LinkedIn notes."
     ],
     sections: privacySections
   },
@@ -512,11 +523,11 @@ export const LEGAL_POLICIES = {
     id: "abuse",
     title: "Anti-Abuse Policy",
     path: "/abuse",
-    version: "2026-10-02",
-    releaseGroup: "2026-10-02-account-deletion",
-    lastUpdated: "October 2, 2026",
+    version: "2026-12-28",
+    releaseGroup: "2026-12-28-outreach-disclosures",
+    lastUpdated: "December 28, 2026",
     changeSummary: [
-      "Clarified that sanitized security and abuse history may remain after account deletion."
+      "Clarified sending limits, address suppression, and where to report abuse."
     ],
     sections: abuseSections
   }
