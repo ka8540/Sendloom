@@ -1,3 +1,5 @@
+import type { PeopleFilters } from "@/lib/discover-people-view";
+import { applyPeopleView, deriveViewPeople } from "@/services/prospects/discover-people-view";
 import { normalizeDiscoverPersonNames } from "@/services/prospects/discover-person-name-normalization";
 import { randomBytes } from "node:crypto";
 
@@ -27,6 +29,7 @@ export type ProspectSelectionInput = {
   mode: ProspectSelectionMode;
   selectedIds?: string[] | null;
   excludedIds?: string[] | null;
+  filters?: PeopleFilters | null;
   positionCategory?: PositionCategory | null;
   location?: string | null;
   search?: string | null;
@@ -222,6 +225,7 @@ async function resolveSelectedPeople(
   const where = await buildProspectPeopleWhere(prisma, {
     userId,
     companyId: input.companyId,
+    filters: input.filters,
     positionCategory: input.positionCategory,
     location: input.location,
     search: input.search
@@ -238,7 +242,7 @@ async function resolveSelectedPeople(
 async function loadSuppressedEmails(prisma: PrismaClient, userId: string, emails: string[]) {
   const uniqueEmails = uniqueStrings(emails);
   if (uniqueEmails.length === 0) {
-    return new Set<string>();
+    return new Map<string, string>();
   }
 
   const suppressions = await prisma.suppression.findMany({
@@ -248,7 +252,7 @@ async function loadSuppressedEmails(prisma: PrismaClient, userId: string, emails
     }
   });
 
-  return new Set(suppressions.map((row) => normalizeEmail(row.email)));
+  return new Map(suppressions.map((row) => [normalizeEmail(row.email), row.reason]));
 }
 
 export async function resolveProspectSelection(
@@ -264,19 +268,24 @@ export async function resolveProspectSelection(
   }
 
   const company = await loadOwnedCompany(prisma, userId, input.companyId);
-  const selectedPeople = await normalizeDiscoverPersonNames(await resolveSelectedPeople(prisma, userId, input));
+  const selectedPeople = await resolveSelectedPeople(prisma, userId, input);
   // Derive from the current company format, then check suppression against the
   // DERIVED addresses below — a spent address never pins a person to itself.
-  const derivedPeople = selectedPeople.map((person) => ({
-    ...person,
-    ...resolveProspectPersonEmail(person, company, {
-      allowLowConfidence: env.PROSPECT_ALLOW_LOW_CONFIDENCE_EMAILS
-    })
-  }));
-  const selectedWithPositions = await attachPositions(prisma, userId, derivedPeople);
-  const normalizedEmails = selectedWithPositions.map((person) => normalizeEmail(person.inferredEmail)).filter(Boolean);
+  const derivedPeople = input.filters
+    ? await deriveViewPeople(selectedPeople, company)
+    : (await normalizeDiscoverPersonNames(selectedPeople)).map((person) => ({
+          ...person,
+          ...resolveProspectPersonEmail(person, company, {
+            allowLowConfidence: env.PROSPECT_ALLOW_LOW_CONFIDENCE_EMAILS
+          })
+        }));
+  const normalizedEmails = derivedPeople.map((person) => normalizeEmail(person.inferredEmail)).filter(Boolean);
   const suppressedEmails = await loadSuppressedEmails(prisma, userId, normalizedEmails);
 
+  const matching = input.mode === "ALL_MATCHING" && input.filters
+    ? applyPeopleView(derivedPeople, suppressedEmails, { filters: input.filters }).people
+    : derivedPeople;
+  const selectedWithPositions = await attachPositions(prisma, userId, matching);
   const seenEmails = new Set<string>();
   const review: ProspectSelectionReview = {
     selectedCount: selectedWithPositions.length,

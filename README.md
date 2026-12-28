@@ -243,6 +243,8 @@ Library plus create/edit wizard, with format switching, sanitized preview, merge
 
 `/prospects` is the Search History list (one row per company). `/prospects/[searchId]` is the detail workspace: company summary, a responsive email-format and evidence panel with three correction actions, role groups, people table, inline "Search this company", **Add 10 more**, and XLSX export. Feature-flagged by `PROSPECT_GRAPH_ENABLED` (legacy naming retained for deployment compatibility).
 
+In **People**, switch between **All people**, **Usable**, **Needs review**, and **Invalid**. Use **Filters** to combine role groups, locations, email availability, confidence, and LinkedIn profile availability. **Sort** orders all matching pages by any of the six data columns. Search stays in the same place and works with each view.
+
 If the latest company search fails or finds nobody, **Can’t find people** shows the job title and location above your saved results. **Try another search** reopens those fields so you can change either one.
 
 In **Discover → People**, click a person’s LinkedIn icon to open an editable connection note. Sendloom suggests wording for their role and company, up to 300 characters including the greeting. Choose **Copy**, then **View profile** to paste it into an invitation on LinkedIn. Nothing is sent automatically. An invalid or missing email does not block the note or change email eligibility. If there is no usable profile link, **Find profile** searches LinkedIn by name and company.

@@ -11,16 +11,14 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { emptyPeopleFilters } from "@/lib/discover-people-view";
+import { PeopleViewControls } from "./people-view-controls";
 import { CompanySearchMissCard } from "./prospect-detail-view";
 
 import {
   COMPANY_ROLE_SEARCH_MESSAGES
 } from "@/services/prospects/discover-company-role-search";
 import {
-  ALL_LOCATIONS_LABEL,
-  ALL_ROLES_LABEL,
-  ANY_LOCATION_LABEL,
-  CLEAR_FILTERS_LABEL,
   COMPANY_SEARCH_BUTTON_LABEL,
   COMPANY_SEARCH_HELPER,
   COMPANY_SEARCH_LOCATION_PLACEHOLDER,
@@ -121,103 +119,38 @@ describe("Search this company section (detail page) (#16-#18)", () => {
   });
 });
 
-describe("Scalable People filter controls (#21-#27)", () => {
-  it("renders compact role + location dropdowns under the same tour targets (#31)", () => {
-    // Both filter dimensions survive as accessible <select> controls, and the
-    // tour anchors that pointed at the old chip rails still resolve.
+describe("Discover People quick views", () => {
+  it("renders scoped counts, overlapping low-confidence results and a selected Invalid view", () => {
+    const html = renderToStaticMarkup(createElement(PeopleViewControls, {
+      view: { filters: { ...emptyPeopleFilters, statuses: ["INVALID"] }, sort: "LINKEDIN" },
+      onChange: () => {}, roles: [], locations: [], loading: false,
+      counts: [{ status: "INVALID", count: 3 }, { status: "INFERRED_LOW", count: 1 }, { status: "VERIFIED", count: 6 }]
+    }));
     expect(DETAIL_SOURCE).toContain('data-discover-tour="role-filters"');
-    expect(DETAIL_SOURCE).toContain('data-discover-tour="location-filters"');
-    expect(DETAIL_SOURCE).toContain('aria-label="Filter by role"');
-    expect(DETAIL_SOURCE).toContain('aria-label="Filter by location"');
-    expect(DETAIL_SOURCE).toContain("ALL_LOCATIONS_LABEL");
-    expect(DETAIL_SOURCE).toContain("ALL_ROLES_LABEL");
-    expect(ALL_LOCATIONS_LABEL).toBe("All locations");
-    expect(ALL_ROLES_LABEL).toBe("All roles");
-    expect(ANY_LOCATION_LABEL).toBe("Any location");
+    expect(html).toContain('data-discover-tour="location-filters"');
+    expect(html.replace(/<[^>]*>/g, "")).toContain("All people10Usable7Needs review1Invalid3");
+    expect(html).toMatch(/aria-pressed="true"><i[^>]*><\/i>Invalid/);
+    expect(html).toContain("LinkedIn");
+    expect(html).not.toContain("Clear filters");
   });
 
-  it("replaces the chip wall so many roles/locations never clutter the page (#11)", () => {
-    // The old pill rails are gone entirely — no per-role/per-location chip is
-    // rendered, so 8 roles × 10 locations can no longer stretch the section.
-    expect(DETAIL_SOURCE).not.toContain("categoryChip");
-    expect(DETAIL_SOURCE).not.toContain("categoryRail");
-    expect(DETAIL_SOURCE).not.toContain("chipLabelTruncate");
-    expect(CSS).not.toContain(".categoryChip");
-    expect(CSS).not.toContain(".categoryRail");
-    // The scalable control bar is what renders instead.
-    expect(DETAIL_SOURCE).toContain("peopleFilterBar");
-    expect(CSS).toContain(".peopleFilterBar");
+  it("groups multiple values in a removable chip and preserves the blank location group", () => {
+    const html = renderToStaticMarkup(createElement(PeopleViewControls, {
+      view: { filters: { ...emptyPeopleFilters, locations: [""], statuses: ["INVALID", "UNAVAILABLE"] } },
+      onChange: () => {}, roles: [], locations: [{ key: "", label: "Any location" }], loading: false, counts: []
+    }));
+    expect(html).toContain("Clear Location filter, Any location");
+    expect(html).toContain("Clear Confidence filter, Confidence · 2");
+    expect(html).toContain("Clear filters");
   });
 
-  it("keeps the bar quiet — inline pill labels, no shouty FILTERS heading or icon", () => {
-    // Each control carries its own muted label INSIDE the pill; there is no
-    // standalone toolbar heading, filter icon, or floating field label.
-    expect(DETAIL_SOURCE).toContain("peopleFilterPrefix");
-    expect(DETAIL_SOURCE).toContain("peopleFilterControl");
-    expect(DETAIL_SOURCE).not.toContain("SlidersHorizontal");
-    expect(DETAIL_SOURCE).not.toContain("peopleFilterHeading");
-    expect(CSS).not.toContain(".peopleFilterHeading");
-    expect(CSS).not.toContain(".peopleFilterFieldLabel");
-    // Compact control metrics: 42px pills, 14px value text.
-    expect(CSS).toMatch(/\.peopleFilterControl \{[^}]*height: 2\.625rem/);
-    expect(CSS).toMatch(/\.peopleFilterValue \{[^}]*font-size: 0\.88rem/);
-  });
-
-  it("builds the role dropdown from server-side groups, labels only — no counts (#2, #3)", () => {
-    // "All roles" plus one option per position group. Counts were removed from
-    // the option labels on request; the pill shows just the role name.
-    expect(DETAIL_SOURCE).toMatch(/<option value=\{ALL_ROLES_VALUE\}>\{ALL_ROLES_LABEL\}<\/option>/);
-    expect(DETAIL_SOURCE).toContain("visibleCategories.map((position)");
-    expect(DETAIL_SOURCE).not.toContain("· {company.peopleCount}");
-    expect(DETAIL_SOURCE).not.toContain("· {position.peopleCount}");
-  });
-
-  it("builds the location dropdown from already-loaded options (#4, #5, #14)", () => {
-    // All locations + one option per deduped requested location, sourced from
-    // the frontend helper (no extra fetch just to list locations).
-    expect(DETAIL_SOURCE).toContain("buildLocationFilterOptions(company?.searches ?? (search ? [search] : []))");
-    expect(DETAIL_SOURCE).toContain("locationOptions.map((option)");
-    expect(DETAIL_SOURCE).toMatch(/<option value=\{ALL_LOCATIONS_VALUE\}>\{ALL_LOCATIONS_LABEL\}<\/option>/);
-  });
-
-  it("keeps role and location filtering on the existing combined load path (#6, #7, #8)", () => {
-    // Changing either dropdown routes through the same handlers that carry BOTH
-    // dimensions into every people load — combined filtering is unchanged.
-    expect(DETAIL_SOURCE).toContain("handleSelectCategory");
-    expect(DETAIL_SOURCE).toContain("handleSelectLocation");
-    expect(DETAIL_SOURCE).toMatch(/category,\s*location: activeLocation/);
-    expect(DETAIL_SOURCE).toMatch(/category: activeCategory,\s*location,/);
-    expect(PEOPLE_QUERY).toContain("$location: String");
-    expect(PEOPLE_QUERY).toContain("location: $location");
-  });
-
-  it("shows Clear filters only when a filter is active and resets both (#9)", () => {
-    expect(DETAIL_SOURCE).toMatch(/\{filtersActive && \(/);
-    expect(DETAIL_SOURCE).toContain("handleClearFilters");
-    expect(DETAIL_SOURCE).toContain("aria-label={CLEAR_FILTERS_LABEL}");
-    expect(DETAIL_SOURCE).toContain("CLEAR_FILTERS_LABEL");
-    expect(CLEAR_FILTERS_LABEL).toBe("Clear filters");
-  });
-
-  it("shows the filtered empty state — never a blank table (#26, #27)", () => {
+  it("uses the full query scope with existing roles, locations, search and filtered empty state", () => {
+    expect(DETAIL_SOURCE).toContain("roles={visibleCategories}");
+    expect(DETAIL_SOURCE).toContain("locations={locationOptions}");
+    expect(DETAIL_SOURCE).toContain("view: peopleViewRef.current");
+    expect(PEOPLE_QUERY).toContain("view: $view");
     expect(DETAIL_SOURCE).toContain("FILTERED_PEOPLE_EMPTY_TITLE");
     expect(FILTERED_PEOPLE_EMPTY_TITLE).toBe("No people match these filters.");
-  });
-
-  it("long role/location labels truncate inside the control (#1, #2, #3-edge)", () => {
-    // The visible value—not the native option list—sets the compact width.
-    expect(DETAIL_SOURCE).toContain("peopleFilterValue");
-    expect(CSS).toContain(".peopleFilterValue");
-    expect(CSS).toContain("max-width: 12rem");
-    expect(CSS).toContain("text-overflow: ellipsis");
-    expect(CSS).toMatch(/@media \(max-width: 640px\)[\s\S]*\.peopleFilterControl \{\s*\n\s*width: auto;/);
-  });
-
-  it("makes the full Role and Location control clickable", () => {
-    expect(CSS).toMatch(
-      /\.peopleFilterSelect \{[\s\S]*position: absolute;[\s\S]*inset: 0;[\s\S]*width: 100%;[\s\S]*height: 100%;[\s\S]*opacity: 0;/
-    );
-    expect(DETAIL_SOURCE.match(/className=\{styles\.peopleFilterValue\}/g)).toHaveLength(2);
   });
 
   it("Add 10 more targets the active role/location group (#28)", () => {
@@ -252,14 +185,6 @@ describe("Detail page regressions (#31-#35)", () => {
     expect(DETAIL_SOURCE).toContain('data-discover-tour="delete-search"');
     expect(DETAIL_SOURCE).toContain("EmailFormatPanel");
     expect(DETAIL_SOURCE).toContain("AddMorePeopleDialog");
-  });
-
-  it("keeps the role dropdown driven by server-side position groups", () => {
-    expect(DETAIL_SOURCE).toContain("visibleCategories.map((position)");
-    // The role <select> still hands the chosen group's category to the same
-    // handler (via its onChange) that drove the old chips.
-    expect(DETAIL_SOURCE).toContain("handleSelectCategory");
-    expect(DETAIL_SOURCE).toContain("as PositionCategory");
   });
 
   it("keeps Add 10 more and searches People before pagination (#12, #13)", () => {

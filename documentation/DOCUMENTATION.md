@@ -2494,9 +2494,23 @@ language.
   spending quota. A completed search with no matches can be run again.
 - **Add 10 more** extends one role group in place; when several groups exist the
   user chooses which one to extend.
-- Role-group filters over the People table. Groups are keyed by a canonical
-  role + location fold, so formatting differences collapse into one group while
-  genuinely different roles and locations stay separate.
+- **People** opens in **All people**, newest first. **Usable** includes verified
+  addresses and all three inferred confidence levels. **Needs review** is the
+  low-confidence subset of Usable, so those counts overlap. **Invalid** includes
+  hard bounces and invalid addresses. The counts reflect the current search and
+  other filters, before any confidence choice or pagination.
+- **Filters** combines role groups, requested locations (including searches
+  without a location), email availability or inferred addresses, all eight
+  confidence and delivery states, and direct LinkedIn profiles or profile
+  searches. Multiple values within a field match any selected value. Different
+  fields must all match. Quick views replace the confidence choices only.
+  **Reset filters** keeps the text search and sort order.
+- **Sort** orders the full matching set by person, role title, displayed location,
+  inferred email, confidence or LinkedIn destination in either direction.
+  Missing values stay last. **Clear sorting** restores newest first.
+- **Select all matching** carries the filters and text search across pages into
+  review, export and import. Changing the filter scope clears that selection.
+  Sorting alone preserves it, including any deselected rows.
 - People table with selection, **Export** to XLSX (prepared server-side, then
   downloaded through `/api/prospects/exports/[id]`), and **Add to Imports**, which
   stages a pending `Import` finalized when template fields are saved.

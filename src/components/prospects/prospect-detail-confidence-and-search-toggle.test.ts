@@ -363,11 +363,12 @@ describe("compact header quota chip", () => {
 });
 
 describe("People filters stay independent of the disclosure (#17, #18)", () => {
-  it("role/location filter selects still render (#17)", () => {
+  it("keeps the role and location controls separate from company search (#17)", () => {
+    const controls = readFileSync("src/components/prospects/people-view-controls.tsx", "utf8");
     expect(DETAIL_SOURCE).toContain('data-discover-tour="role-filters"');
-    expect(DETAIL_SOURCE).toContain('data-discover-tour="location-filters"');
-    expect(DETAIL_SOURCE).toContain('aria-label="Filter by role"');
-    expect(DETAIL_SOURCE).toContain('aria-label="Filter by location"');
+    expect(controls).toContain('data-discover-tour="location-filters"');
+    expect(DETAIL_SOURCE).toContain("roles={visibleCategories}");
+    expect(DETAIL_SOURCE).toContain("locations={locationOptions}");
   });
 
   it("the open/close path is pure client state — no backend call added (#18)", () => {

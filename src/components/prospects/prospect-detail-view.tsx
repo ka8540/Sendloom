@@ -1,5 +1,8 @@
 "use client";
 
+import { emptyPeopleFilters, samePeopleFilters, type PeopleView } from "@/lib/discover-people-view";
+import { PeopleViewControls } from "./people-view-controls";
+
 // Discover DETAIL page (/prospects/[searchId]). The dedicated workspace for one
 // user-owned search: summary cards, company + email-format details and evidence,
 // Add 10 More, role filters, the People table with selection/export/import, and
@@ -18,7 +21,6 @@ import {
   CircleCheck,
   Clock3,
   CodeXml,
-  ChevronDown,
   Compass,
   ChevronLeft,
   ChevronRight,
@@ -61,6 +63,7 @@ import {
   DISCOVER_COMPANY_EMAIL_FORMAT_MUTATION,
   DISCOVER_QUOTA_QUERY,
   PEOPLE_PAGE_SIZE,
+  type CompanyEmailStatusCount,
   PEOPLE_QUERY,
   PREPARE_PROSPECT_EXPORT_MUTATION,
   PROCESS_SEARCH_MUTATION,
@@ -102,8 +105,6 @@ import {
   ADD_MORE_PEOPLE_BUTTON_LABEL,
   ADD_MORE_PEOPLE_LABEL,
   ADD_MORE_PEOPLE_TOOLTIP,
-  ALL_LOCATIONS_LABEL,
-  ALL_ROLES_LABEL,
   CLEAR_FILTERS_LABEL,
   COMPANY_SEARCH_BUTTON_LABEL,
   COMPANY_SEARCH_CLOSE_LABEL,
@@ -214,12 +215,6 @@ const INFERRED_EMAIL_TOOLTIP_ID = "discover-inferred-email-tooltip";
 // the collapsible "Search this company" panel carries it.
 const COMPANY_SEARCH_PANEL_ID = "discover-company-search-panel";
 
-// People filter <select> sentinels. Both dropdowns reserve a non-colliding
-// value for their "show everything" option: role categories are uppercase enum
-// tokens and location keys are normalized/blank ("" = "Any location"), so these
-// double-underscore values can never match a real option.
-const ALL_ROLES_VALUE = "__all_roles__";
-const ALL_LOCATIONS_VALUE = "__all_locations__";
 const PEOPLE_SEARCH_DEBOUNCE_MS = 250;
 
 type DetailStage = "ready" | "draft" | "processing" | "failed";
@@ -271,9 +266,13 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
   const [companyLoading, setCompanyLoading] = useState(false);
   const companyReq = useRef(0);
 
-  const [activeCategory, setActiveCategory] = useState<PositionCategory | null>(null);
-  // Canonical location-chip key ("" = the "Any location" group); null = all.
-  const [activeLocation, setActiveLocation] = useState<string | null>(null);
+  const [peopleView, setPeopleView] = useState<PeopleView>({ filters: emptyPeopleFilters });
+  // Delayed search and background refreshes must use the latest view.
+  const peopleViewRef = useRef(peopleView);
+  const [viewCounts, setViewCounts] = useState<CompanyEmailStatusCount[]>([]);
+  const { roles, locations } = peopleView.filters;
+  const activeCategory = roles.length === 1 ? roles[0] : null;
+  const activeLocation = locations.length === 1 ? locations[0] : null;
 
   const [people, setPeople] = useState<PersonNode[]>([]);
   const [peopleTotal, setPeopleTotal] = useState(0);
@@ -418,9 +417,10 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
       const req = ++peopleReq.current;
       setPeopleLoading(true);
       setPeopleError(null);
-      const result = await prospectGraphql<{ people: Connection<PersonNode> }>(
+      const result = await prospectGraphql<{ people: Connection<PersonNode> & { statusCounts: CompanyEmailStatusCount[] } }>(
         PEOPLE_QUERY,
         buildPeopleVariables({
+          view: peopleViewRef.current,
           companyId: args.companyId,
           category: args.category,
           location: args.location,
@@ -443,6 +443,7 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
       }
       const connection = result.data.people;
       setPeople(connection.edges.map((edge) => edge.node));
+      setViewCounts(connection.statusCounts ?? []);
       setPeopleTotal(connection.totalCount);
       setPeopleHasNext(connection.pageInfo.hasNextPage);
       setPeopleEndCursor(connection.pageInfo.endCursor);
@@ -651,7 +652,9 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
     setActionNotice(null);
     setSelection(createEmptyProspectSelection());
     clearPeopleTextSearch();
-    setActiveLocation(null);
+    peopleViewRef.current = { filters: emptyPeopleFilters };
+    setPeopleView(peopleViewRef.current);
+    setViewCounts([]);
     setCompanySearchOpen(false);
     setCompanyRoleTitle("");
     setCompanyRoleLocation("");
@@ -703,44 +706,22 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
     isStageComplete
   ]);
 
-  const handleSelectCategory = useCallback(
-    (category: PositionCategory | null) => {
-      if (!company) {
-        return;
-      }
-      setActiveCategory(category);
-      peopleAfterCursors.current = [null];
-      clearPeopleTextSearch();
-      void loadPeople({ companyId: company.id, category, location: activeLocation, pageIndex: 0, after: null });
-    },
-    [activeLocation, clearPeopleTextSearch, company, loadPeople]
-  );
-
-  // Role and location filters combine: selecting a location keeps the active
-  // role tab, and vice versa.
-  const handleSelectLocation = useCallback(
-    (location: string | null) => {
-      if (!company) {
-        return;
-      }
-      setActiveLocation(location);
-      peopleAfterCursors.current = [null];
-      clearPeopleTextSearch();
-      void loadPeople({ companyId: company.id, category: activeCategory, location, pageIndex: 0, after: null });
-    },
-    [activeCategory, clearPeopleTextSearch, company, loadPeople]
-  );
-
-  const handleClearFilters = useCallback(() => {
-    if (!company) {
-      return;
-    }
-    setActiveCategory(null);
-    setActiveLocation(null);
-    clearPeopleTextSearch();
+  const handlePeopleViewChange = (next: PeopleView) => {
+    if (!company) return;
+    peopleViewRef.current = next;
+    setPeopleView(next);
     peopleAfterCursors.current = [null];
-    void loadPeople({ companyId: company.id, category: null, location: null, pageIndex: 0, after: null });
-  }, [clearPeopleTextSearch, company, loadPeople]);
+    void loadPeople({
+      companyId: company.id,
+      category: null,
+      location: null,
+      search: peopleQuery,
+      pageIndex: 0,
+      after: null
+    });
+  };
+
+  const handleClearFilters = () => handlePeopleViewChange({ ...peopleView, filters: emptyPeopleFilters });
 
   const handlePeopleSearchChange = useCallback(
     (value: string) => {
@@ -1379,13 +1360,14 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
         return current ? { kind: "search", search: current } : { kind: "none" };
       }
       return resolveAddMoreTarget({
+        filters: peopleView.filters,
         activeCategory,
         activeLocationKey: activeLocation,
         searches: companySearches,
         currentSearchId: search?.id ?? ""
       });
     },
-    [activeCategory, activeLocation, companySearches, search]
+    [activeCategory, activeLocation, companySearches, peopleView.filters, search]
   );
 
   // Location chips: distinct requested locations across this company's READY
@@ -1396,17 +1378,18 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
     () => buildLocationFilterOptions(company?.searches ?? (search ? [search] : [])),
     [company?.searches, search]
   );
-  const filtersActive = activeCategory !== null || activeLocation !== null;
+  const filtersActive = !samePeopleFilters(peopleView.filters, emptyPeopleFilters);
 
   const selectionScope = useMemo(
     () =>
       buildProspectSelectionScope({
+        filters: peopleView.filters,
         companyId: company?.id ?? "",
         positionCategory: activeCategory,
         location: activeLocation,
         search: peopleQuery
       }),
-    [activeCategory, activeLocation, company?.id, peopleQuery]
+    [activeCategory, activeLocation, company?.id, peopleQuery, peopleView.filters]
   );
   const allMatchingSelected = selection.mode === "allMatching" && scopeMatchesSelection(selection, selectionScope);
   const selectionScopeTotal = allMatchingSelected ? peopleTotal : 0;
@@ -1415,7 +1398,7 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
   const pageSelectionState = getPageSelectionState(selection, selectedPageIds, selectionScope);
   const selectedPageCount = selectedPageIds.filter((id) => isProspectSelected(selection, id, selectionScope)).length;
   const canSelectAllMatching = Boolean(
-    company &&
+    company && !peopleLoading && !peopleSearchPending && !peopleError &&
       selection.mode !== "allMatching" &&
       peopleTotal > selectedPageCount &&
       selectedPageIds.length > 0 &&
@@ -1939,86 +1922,15 @@ export function ProspectDetailView({ searchId, featureEnabled }: { searchId: str
                 </div>
               </div>
 
-              {/* Quiet, compact filter bar. Each control is ONE pill — a muted
-                  inline label plus a native <select> with the browser chrome
-                  stripped — so any number of role groups or locations stays
-                  scannable without a chip wall or a shouty toolbar heading. */}
-              <div className={styles.peopleFilterBar} data-discover-tour="role-filters">
-                <label
-                  className={`${styles.peopleFilterControl} ${
-                    activeCategory !== null ? styles.peopleFilterControlActive : ""
-                  }`}
-                >
-                  <span className={styles.peopleFilterPrefix}>Role</span>
-                  <span className={styles.peopleFilterValue} aria-hidden="true">
-                    {activeCategory === null
-                      ? ALL_ROLES_LABEL
-                      : visibleCategories.find((position) => position.category === activeCategory)?.displayName ??
-                        ALL_ROLES_LABEL}
-                  </span>
-                  <select
-                    className={styles.peopleFilterSelect}
-                    aria-label="Filter by role"
-                    value={activeCategory ?? ALL_ROLES_VALUE}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      handleSelectCategory(value === ALL_ROLES_VALUE ? null : (value as PositionCategory));
-                    }}
-                  >
-                    <option value={ALL_ROLES_VALUE}>{ALL_ROLES_LABEL}</option>
-                    {visibleCategories.map((position) => (
-                      <option key={position.id} value={position.category}>
-                        {position.displayName}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className={styles.peopleFilterChevron} aria-hidden="true" />
-                </label>
-
-                {locationOptions.length > 0 && (
-                  <label
-                    className={`${styles.peopleFilterControl} ${
-                      activeLocation !== null ? styles.peopleFilterControlActive : ""
-                    }`}
-                    data-discover-tour="location-filters"
-                  >
-                    <span className={styles.peopleFilterPrefix}>Location</span>
-                    <span className={styles.peopleFilterValue} aria-hidden="true">
-                      {activeLocation === null
-                        ? ALL_LOCATIONS_LABEL
-                        : locationOptions.find((option) => option.key === activeLocation)?.label ?? ALL_LOCATIONS_LABEL}
-                    </span>
-                    <select
-                      className={styles.peopleFilterSelect}
-                      aria-label="Filter by location"
-                      value={activeLocation ?? ALL_LOCATIONS_VALUE}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        handleSelectLocation(value === ALL_LOCATIONS_VALUE ? null : value);
-                      }}
-                    >
-                      <option value={ALL_LOCATIONS_VALUE}>{ALL_LOCATIONS_LABEL}</option>
-                      {locationOptions.map((option) => (
-                        <option key={option.key || "__any_location"} value={option.key}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className={styles.peopleFilterChevron} aria-hidden="true" />
-                  </label>
-                )}
-
-                {filtersActive && (
-                  <button
-                    type="button"
-                    className={styles.peopleFilterClear}
-                    onClick={handleClearFilters}
-                    aria-label={CLEAR_FILTERS_LABEL}
-                  >
-                    <X aria-hidden="true" />
-                    <span>{CLEAR_FILTERS_LABEL}</span>
-                  </button>
-                )}
+              <div data-discover-tour="role-filters">
+                <PeopleViewControls
+                  view={peopleView}
+                  onChange={handlePeopleViewChange}
+                  counts={viewCounts}
+                  loading={peopleLoading || peopleSearchPending}
+                  roles={visibleCategories}
+                  locations={locationOptions}
+                />
               </div>
 
               <FloatingSelectionDock

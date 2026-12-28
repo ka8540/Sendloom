@@ -284,7 +284,26 @@ export const typeDefs = /* GraphQL */ `
     cursor: String!
   }
 
+  enum PeopleEmailFilter { HAS_EMAIL NO_EMAIL INFERRED }
+  enum PeopleProfileFilter { DIRECT SEARCH }
+  enum PeopleSort { PERSON ROLE LOCATION EMAIL CONFIDENCE LINKEDIN }
+
+  input PeopleFilters {
+    roles: [PositionCategory!]! = []
+    locations: [String!]! = []
+    emails: [PeopleEmailFilter!]! = []
+    statuses: [EmailCandidateStatus!]! = []
+    profiles: [PeopleProfileFilter!]! = []
+  }
+
+  input PeopleView {
+    filters: PeopleFilters!
+    sort: PeopleSort
+    descending: Boolean
+  }
+
   type ProspectPersonConnection {
+    statusCounts: [CompanyEmailStatusCount!]
     edges: [ProspectPersonEdge!]!
     pageInfo: PageInfo!
     totalCount: Int!
@@ -300,6 +319,7 @@ export const typeDefs = /* GraphQL */ `
   }
 
   input ProspectSelectionInput {
+    filters: PeopleFilters
     companyId: ID!
     mode: ProspectSelectionMode!
     selectedIds: [ID!]
@@ -406,6 +426,7 @@ export const typeDefs = /* GraphQL */ `
     # run WITHOUT a location ("Any location"). search is applied across the
     # full matching result set BEFORE pagination. All filters combine.
     people(
+      view: PeopleView
       companyId: ID!
       positionCategory: PositionCategory
       location: String

@@ -1,3 +1,4 @@
+import { emptyPeopleFilters } from "@/lib/discover-people-view";
 import { readFileSync } from "node:fs";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -1592,6 +1593,18 @@ describe("role-targeted Add 10 more (#35-#38)", () => {
     createdAt: "2026-07-04T09:00:00.000Z"
   });
 
+  it("asks which of the filtered locations to extend when one role spans multiple searches", () => {
+    const target = resolveAddMoreTarget({
+      activeCategory: "SOFTWARE_ENGINEERING",
+      filters: { roles: ["SOFTWARE_ENGINEERING"], locations: ["canada", "india"] },
+      searches: [engineer, recruiter,
+        candidate({ id: "ca", requestedLocations: ["Canada"] }),
+        candidate({ id: "in", requestedLocations: ["India"] })],
+      currentSearchId: engineer.id
+    });
+    expect(target.kind === "choose" && target.options.map((option) => option.id).sort()).toEqual(["ca", "in"]);
+  });
+
   it("targets the single ready search directly", () => {
     const target = resolveAddMoreTarget({ activeCategory: null, searches: [engineer], currentSearchId: "s_engineer" });
     expect(target).toEqual({ kind: "search", search: engineer });
@@ -2103,4 +2116,14 @@ describe("Search this company helpers", () => {
       "No new people were found for Human Resource. Nothing was added."
     );
   });
+});
+
+it("binds select all to the complete filter set independently of selection order", () => {
+  const filters = { ...emptyPeopleFilters, locations: ["canada", ""], statuses: ["INVALID" as const] };
+  const scope = buildProspectSelectionScope({ companyId: "comp", filters });
+  const selection = selectAllMatchingProspects(scope);
+  expect(buildProspectSelectionInput(selection, "comp")).toMatchObject({ filters, mode: "ALL_MATCHING" });
+  expect(scopeMatchesSelection(selection, { ...scope, filters: { ...filters, locations: ["", "canada"] } })).toBe(true);
+  expect(scopeMatchesSelection(selection, { ...scope, filters: { ...filters, statuses: [] } })).toBe(false);
+  expect(scopeMatchesSelection(selection, { ...scope, filters: { ...filters, emails: ["NO_EMAIL"] } })).toBe(false);
 });

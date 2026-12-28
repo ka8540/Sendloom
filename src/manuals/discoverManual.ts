@@ -235,8 +235,8 @@ export function discoverReadySteps(): ManualStep[] {
     },
     {
       id: "role-filters",
-      title: "Filter by role group",
-      body: "Review all people or narrow the table to a specific profession found in this search.",
+      title: "Filter and sort people",
+      body: "Choose Usable, Needs review or Invalid. Open Filters to narrow by role, location, email, confidence or LinkedIn. Sort applies across every page.",
       selector: sel("role-filters"),
       placement: "bottom"
     },

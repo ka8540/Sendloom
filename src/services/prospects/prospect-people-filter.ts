@@ -1,3 +1,4 @@
+import type { PeopleFilters } from "@/lib/discover-people-view";
 import type { Prisma, PrismaClient } from "@prisma/client";
 
 import type { PositionCategory } from "@/lib/prospect-enums";
@@ -9,6 +10,7 @@ import {
 export type ProspectPeopleFilterScope = {
   userId: string;
   companyId: string;
+  filters?: PeopleFilters | null;
   positionCategory?: PositionCategory | null;
   location?: string | null;
   search?: string | null;
@@ -27,17 +29,17 @@ async function resolveLocationPersonIds(
   prisma: PrismaClient,
   userId: string,
   companyId: string,
-  location: string | null | undefined
+  locations: string[]
 ): Promise<string[] | null> {
-  if (location === null || location === undefined) {
+  if (!locations.length) {
     return null;
   }
 
-  const token = normalizeRoleGroupToken(location);
+  const requested = new Set(locations.map(normalizeRoleGroupToken));
   const searches = await prisma.prospectSearch.findMany({ where: { userId, companyId } });
   const matchingSearches = searches.filter((search) => {
     const tokens = normalizeRoleGroupTokens(stringArray(search.requestedLocations));
-    return token === "" ? tokens.length === 0 : tokens.includes(token);
+    return tokens.length ? tokens.some((token) => requested.has(token)) : requested.has("");
   });
 
   if (matchingSearches.length === 0) {
@@ -68,14 +70,16 @@ export async function buildProspectPeopleWhere(
     prisma,
     scope.userId,
     scope.companyId,
-    scope.location
+    scope.filters?.locations ?? (scope.location == null ? [] : [scope.location])
   );
+  const roles = scope.filters?.roles;
+  const category = roles ? (roles.length ? { in: roles } : null) : scope.positionCategory;
   const search = scope.search?.trim();
 
   return {
     userId: scope.userId,
     companyId: scope.companyId,
-    ...(scope.positionCategory ? { position: { category: scope.positionCategory } } : {}),
+    ...(category ? { position: { category } } : {}),
     ...(locationPersonIds !== null ? { id: { in: locationPersonIds } } : {}),
     ...(search
       ? {

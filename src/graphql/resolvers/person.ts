@@ -1,8 +1,10 @@
+import type { PeopleView } from "@/lib/discover-people-view";
+import { applyPeopleView, deriveViewPeople } from "@/services/prospects/discover-people-view";
 import { normalizeDiscoverPersonNames } from "@/services/prospects/discover-person-name-normalization";
 import type { ProspectPerson as ProspectPersonRow } from "@prisma/client";
 
 import type { GraphQLContext } from "@/graphql/context";
-import { notFoundError, requireUser } from "@/graphql/errors";
+import { badInputError, notFoundError, requireUser } from "@/graphql/errors";
 import { env } from "@/lib/env";
 import { isPositionCategory, overlayEmailCandidateStatus } from "@/lib/prospect-enums";
 import { buildConnection, cursorArgs, decodeCursor, resolveFirst } from "@/graphql/pagination";
@@ -15,6 +17,7 @@ export const personQueries = {
     _root: unknown,
     args: {
       companyId: string;
+      view?: PeopleView | null;
       positionCategory?: string | null;
       location?: string | null;
       search?: string | null;
@@ -31,12 +34,30 @@ export const personQueries = {
     const afterId = decodeCursor(args.after);
     const where = await buildProspectPeopleWhere(context.prisma, {
       userId: user.id,
+      filters: args.view?.filters,
       companyId: args.companyId,
       positionCategory:
         args.positionCategory && isPositionCategory(args.positionCategory) ? args.positionCategory : null,
       location: args.location,
       search: args.search
     });
+
+    if (args.view) {
+      // Sort and filter before slicing the connection. A saved email status
+      // alone misses hard bounces and newly suppressed addresses.
+      const candidates = await context.prisma.prospectPerson.findMany({
+        where, orderBy: [{ createdAt: "desc" }, { id: "desc" }]
+      });
+      const derived = await deriveViewPeople(candidates, company);
+      const addresses = new Set(derived.map((row) => row.inferredEmail?.trim().toLowerCase()).filter((s): s is string => !!s));
+      const reasons = new Map(await Promise.all(Array.from(addresses, async (email) =>
+        [email, await context.loaders.suppressionReasonByEmail.load(email)] as const
+      )));
+      const { people, statusCounts } = applyPeopleView(derived, reasons, args.view);
+      const offset = afterId ? people.findIndex((person) => person.id === afterId) + 1 : 0;
+      if (afterId && !offset) throw badInputError("Results changed. Return to the first page.");
+      return { ...buildConnection(people.slice(offset, offset + first + 1), first, people.length), statusCounts };
+    }
 
     const [rows, totalCount] = await Promise.all([
       context.prisma.prospectPerson.findMany({ where, ...cursorArgs(first, afterId) }),
