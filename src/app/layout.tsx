@@ -66,7 +66,7 @@ export const metadata: Metadata = {
     template: "%s · Sendloom"
   },
   description:
-    "Import a list or use Discover to find people, review inferred work contacts, and run a paced sequence from your own inbox. Track delivery, replies, and follow-ups in one workspace.",
+    "Import a list or use Discover to find people, review inferred work contacts, and run a paced sequence from your own inbox. Track sends, replies, and follow-ups in one workspace.",
   applicationName: "Sendloom",
   /* No canonical here on purpose: metadata set on the root layout is inherited
      by every route that does not override it, so a canonical of "/" would make

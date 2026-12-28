@@ -1,20 +1,4 @@
-/*
- * Integration marks.
- *
- * These are the current official brand marks, inlined as multi-colour SVG.
- *
- * The previous implementation pulled each mark from cdn.simpleicons.org and
- * used it as a CSS mask, which flattened every logo to a single grey
- * silhouette. A masked Gmail envelope and a masked Drive triangle read as
- * generic shapes rather than the products people recognise, and each one cost
- * a third-party request on first paint.
- *
- * Inlining them fixes all of that: real brand colour, no network dependency,
- * no layout shift, and both themes served by one asset.
- *
- * Geometry is the vendor artwork, so the marks stay trademark-accurate.
- */
-
+// Inline marks for connected senders and supported file uploads.
 type MarkProps = {
   className?: string;
 };
@@ -72,49 +56,6 @@ function GoogleMark({ className }: MarkProps) {
   );
 }
 
-function GoogleDriveMark({ className }: MarkProps) {
-  /* Vendor artwork uses an 87.3 x 78 canvas rather than a square one. */
-  return (
-    <svg className={className} viewBox="0 0 87.3 78" aria-hidden="true" focusable="false">
-      <path
-        fill="#0066da"
-        d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z"
-      />
-      <path
-        fill="#00ac47"
-        d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44c-.79 1.35-1.2 2.9-1.2 4.5h27.5z"
-      />
-      <path
-        fill="#ea4335"
-        d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z"
-      />
-      <path fill="#00832d" d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z" />
-      <path fill="#2684fc" d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z" />
-      <path
-        fill="#ffba00"
-        d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.6-.4-3.15-1.2-4.5z"
-      />
-    </svg>
-  );
-}
-
-function GoogleSheetsMark({ className }: MarkProps) {
-  return (
-    <svg className={className} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-      <path
-        fill="#43a047"
-        d="M37,45H11c-1.657,0-3-1.343-3-3V6c0-1.657,1.343-3,3-3h19l10,10v29C40,43.657,38.657,45,37,45z"
-      />
-      <path fill="#c8e6c9" d="M40,13H30V3L40,13z" />
-      <path fill="#2e7d32" d="M30,13l10,10V13H30z" />
-      <path
-        fill="#e8f5e9"
-        d="M31,23H17h-2v2v2v2v2v2v2v2h2h14h2v-2v-2v-2v-2v-2v-2v-2H31z M17,25h4v2h-4V25z M17,29h4v2h-4V29z M17,33h4v2h-4V33z M31,35h-8v-2h8V35z M31,31h-8v-2h8V31z M31,27h-8v-2h8V27z"
-      />
-    </svg>
-  );
-}
-
 function ExcelMark({ className }: MarkProps) {
   return (
     <svg className={className} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
@@ -141,16 +82,8 @@ function ExcelMark({ className }: MarkProps) {
   );
 }
 
-/*
- * Real integrations Sendloom supports, not customer logos. A "trusted by" wall
- * of invented company names on a product without public customers would be a
- * fabrication, so the strip answers a question a visitor actually has: does
- * this work with what I already use?
- */
 export const integrations: readonly Integration[] = [
   { Mark: GmailMark, name: "Gmail", slug: "gmail" },
   { Mark: GoogleMark, name: "Google Workspace", slug: "google-workspace" },
-  { Mark: GoogleSheetsMark, name: "Google Sheets", slug: "google-sheets" },
-  { Mark: ExcelMark, name: "Microsoft Excel", slug: "microsoft-excel" },
-  { Mark: GoogleDriveMark, name: "Google Drive", slug: "google-drive" }
-] as const;
+  { Mark: ExcelMark, name: "Excel uploads (.xlsx)", slug: "microsoft-excel" }
+];

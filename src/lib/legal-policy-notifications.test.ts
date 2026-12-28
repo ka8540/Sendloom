@@ -105,7 +105,7 @@ class FakeLegalNoticeStore implements LegalNoticeStore {
     const grouped = this.findOrCreateRelease(policy.releaseGroup);
     this.sequence += 1;
     const id = `notice-${this.sequence}`;
-    const createdAt = new Date(`2026-10-03T00:00:${String(this.sequence).padStart(2, "0")}Z`);
+    const createdAt = new Date(`2026-12-29T00:00:${String(this.sequence).padStart(2, "0")}Z`);
     this.histories.set(policy.id, [
       { id, version: policy.version, contentHash, status: LegalPolicyNoticeStatus.PENDING, createdAt },
       ...(this.histories.get(policy.id) ?? [])
@@ -378,12 +378,12 @@ class FakeLegalNoticeStore implements LegalNoticeStore {
   }
 }
 
-function futurePolicy(policy: LegalPolicy, releaseGroup: string, version = "2026-10-03"): LegalPolicy {
+function futurePolicy(policy: LegalPolicy, releaseGroup: string, version = "2026-12-29"): LegalPolicy {
   return {
     ...policy,
     version,
     releaseGroup,
-    lastUpdated: "October 3, 2026",
+    lastUpdated: "December 29, 2026",
     changeSummary: [`Updated ${policy.title}.`],
     sections: [
       ...policy.sections,
@@ -426,27 +426,27 @@ describe("legal policy release detection and grouping", () => {
     expect(mailer.send).not.toHaveBeenCalled();
   });
 
-  it("groups the actual account-deletion policy release against prior versions", async () => {
+  it("groups the outreach disclosures into one notice after the account-deletion release", async () => {
     const store = new FakeLegalNoticeStore([{ id: "existing-user", email: "account@example.com" }]);
     const priorHashes = {
-      terms: "f2464b731634b12ce6dcdc79d6d26133be7709f5cf31ceb036e3cead378a1999",
-      privacy: "9b51c8de4c92ad8b2dcc729d1c0f2a866547a11677f8b4fc5939f0180dd20610",
-      abuse: "d6be738343438cd62c528692c068913182c8dface24bceff1dcfeabc8654bc4b"
+      terms: "4872d0ea671e71f9aeeaeaae848e9fc9808822e4b217b64bede6c9eda4a44a7d",
+      privacy: "dd11ca1e935364ab4c9150f8c35c3f5f63df59845cc52cae650409a10003562f",
+      abuse: "a177069f1a5ced41b914a69315b6ad63e28af758e098f1738a97bc129b5015fe"
     } as const;
     for (const policy of LEGAL_POLICY_LIST) {
       store.histories.set(policy.id, [{
         id: `prior-${policy.id}`,
-        version: "2026-08-24",
+        version: "2026-10-02",
         contentHash: priorHashes[policy.id],
         status: LegalPolicyNoticeStatus.COMPLETED,
-        createdAt: new Date("2026-08-24T00:00:00Z")
+        createdAt: new Date("2026-10-02T00:00:00Z")
       }]);
     }
     const mailer = acceptingMailer();
     const result = await processLegalPolicyNotices({ store, policies: LEGAL_POLICY_LIST, mailer, auditEvent: noopAudit, runtime });
     expect(result).toMatchObject({ noticesCreated: 3, releasesCreated: 1, recipientsSent: 1 });
     expect(store.releases).toHaveLength(1);
-    expect(store.releases[0].releaseGroup).toBe("2026-10-02-account-deletion");
+    expect(store.releases[0].releaseGroup).toBe("2026-12-28-outreach-disclosures");
     expect(mailer.send).toHaveBeenCalledTimes(1);
     expect(mailer.send.mock.calls[0][0].policies.map((policy: { id: string }) => policy.id).sort()).toEqual(["abuse", "privacy", "terms"]);
   });
@@ -458,7 +458,7 @@ describe("legal policy release detection and grouping", () => {
     ]);
     await establishBaselines(store);
     const mailer = acceptingMailer();
-    const policies = LEGAL_POLICY_LIST.map((item) => futurePolicy(item, "2026-10-03-policy-refresh"));
+    const policies = LEGAL_POLICY_LIST.map((item) => futurePolicy(item, "2026-12-29-policy-refresh"));
     const result = await processLegalPolicyNotices({
       store,
       policies,
@@ -482,7 +482,7 @@ describe("legal policy release detection and grouping", () => {
     expect(mailer.send).toHaveBeenCalledTimes(2);
     for (const call of mailer.send.mock.calls) {
       expect(call[0].policies.map((policy: { id: string }) => policy.id).sort()).toEqual(["abuse", "privacy", "terms"]);
-      expect(call[0].releaseGroup).toBe("2026-10-03-policy-refresh");
+      expect(call[0].releaseGroup).toBe("2026-12-29-policy-refresh");
       expect(call[0].idempotencyKey).toMatch(/^legal-release-release-\d+-(password|google)$/);
     }
   });
@@ -549,7 +549,7 @@ describe("legal policy release detection and grouping", () => {
       code: "CONTENT_CHANGED_WITHOUT_VERSION_BUMP"
     });
     const noSummary: LegalPolicy = {
-      ...futurePolicy(baseline, "future", "2026-10-04"),
+      ...futurePolicy(baseline, "future", "2026-12-30"),
       changeSummary: []
     };
     expect(evaluatePolicyRelease(noSummary, computeLegalPolicyContentHash(noSummary), history)).toEqual({
@@ -611,7 +611,7 @@ describe("release recipient selection, idempotency, and retries", () => {
       { id: "u3", email: "three@example.com" }
     ]);
     await establishBaselines(store);
-    let currentTime = new Date("2026-10-03T12:00:00Z");
+    let currentTime = new Date("2026-12-29T12:00:00Z");
     const send = vi
       .fn()
       .mockResolvedValueOnce({ status: "accepted", providerMessageId: "message-one" })
@@ -630,7 +630,7 @@ describe("release recipient selection, idempotency, and retries", () => {
       batchSize: 3,
       maxPerRun: 10
     });
-    currentTime = new Date("2026-10-03T12:10:00Z");
+    currentTime = new Date("2026-12-29T12:10:00Z");
     const resumed = await processLegalPolicyNotices({
       store,
       policies,
@@ -715,7 +715,7 @@ describe("legacy August 23 transition", () => {
 
     expect(result).toMatchObject({ noticesCreated: 0, releasesCreated: 1, recipientsSent: 1, releasesCompleted: 1 });
     expect(store.releases).toHaveLength(1);
-    expect(store.releases[0].releaseGroup).toBe("2026-10-02-account-deletion");
+    expect(store.releases[0].releaseGroup).toBe("2026-12-28-outreach-disclosures");
     expect(store.releases[0].notices).toHaveLength(3);
     expect(mailer.send).toHaveBeenCalledTimes(1);
     expect(mailer.send).toHaveBeenCalledWith(expect.objectContaining({ to: "new@example.com" }));

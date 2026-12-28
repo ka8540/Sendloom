@@ -54,20 +54,19 @@ const recipientPool: readonly PoolEntry[] = [
 const queueItems = [
   { who: "Anna Lee", step: "Intro" },
   { who: "Jonas Kim", step: "Intro" },
-  { who: "Rita Paz", step: "Follow-up 1" }
+  { who: "Rita Paz", step: "Follow-up" }
 ] as const;
 
 const followUps = [
   { label: "Initial send", timing: "Sent today", state: "done" as const },
-  { label: "Follow-up 1", timing: "in 2 days", state: "next" as const },
-  { label: "Follow-up 2", timing: "in 5 days", state: "scheduled" as const }
+  { label: "Follow-up", timing: "In 2 days at 9 AM", state: "next" as const }
 ];
 
 const safetyChecks = [
   { label: "List validated", detail: "Columns mapped, duplicates flagged" },
   { label: "Sender connected", detail: "Your Gmail via Google OAuth" },
-  { label: "Pacing active", detail: "Sends spaced inside the window" },
-  { label: "Suppressions applied", detail: "Unsubscribes excluded from the run" }
+  { label: "Pacing active", detail: "Sends spaced per inbox" },
+  { label: "Suppressions applied", detail: "Blocked addresses skipped" }
 ] as const;
 
 function initials(name: string) {
@@ -138,7 +137,7 @@ export function LandingCommandCenter() {
         </span>
         <div className={styles.boardTitle}>
           <strong>Q2 Founders · Outbound</strong>
-          <span>Connected sender · send window 09:00–17:00</span>
+          <span>Connected sender · 9 AM start</span>
         </div>
         <span className={styles.boardBadge}>Illustrative preview</span>
       </header>
@@ -206,7 +205,7 @@ export function LandingCommandCenter() {
         <article className={`${styles.boardCard} ${styles.boardQueue}`}>
           <span className={styles.boardCardLabel}>Send queue</span>
           <div className={styles.queueHead}>
-            <strong>Morning window</strong>
+            <strong>Morning send</strong>
             <span className={styles.queuePace}>
               <span className={styles.queuePaceDot} aria-hidden="true" />
               Paced · steady
@@ -288,7 +287,7 @@ export function LandingCommandCenter() {
           <div className={styles.attachmentChip}>
             <Paperclip strokeWidth={1.9} aria-hidden="true" />
             <strong>deck-overview.pdf</strong>
-            <span>attached to template</span>
+            <span>attached to sequence</span>
           </div>
         </article>
       </div>

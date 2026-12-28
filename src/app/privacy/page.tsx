@@ -4,8 +4,8 @@ import { LEGAL_POLICIES } from "@/lib/legal-policies";
 const highlights = [
   {
     label: "Google data",
-    value: "Scoped use",
-    detail: "Only used for sign-in, sender connection, and the product action you explicitly authorize."
+    value: "Gmail access",
+    detail: "Connecting a sender allows sending and read-only mailbox access for reply, follow-up, and bounce checks."
   },
   {
     label: "Data sales",
@@ -31,11 +31,11 @@ const quickFacts = [
   },
   {
     title: "Operational data",
-    body: "Templates, imports, campaigns, sender profiles, suppressions, and uploads created inside the app."
+    body: "Templates, imports, sends, open signals, matched replies, and delivery failures."
   },
   {
     title: "Limited sharing",
-    body: "Used with infrastructure partners needed to run authentication, storage, email workflows, and hosting."
+    body: "Providers support sign-in, storage, email, Discover, AI tools, hosting, and site analytics."
   },
   {
     title: "Deletion requests",
@@ -53,10 +53,10 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       commitments={[
-        "Google account access stays tied to the product action you choose.",
+        "Sendloom checks message headers to find replies and delivery reports.",
         "Operational data supports sending, tracking, and suppression workflows.",
         "Eligible account holders can choose deletion options in Account Settings.",
-        "No unnecessary data is collected from unverified or ineligible users."
+        "Site analytics and performance measurements can start before sign-in."
       ]}
       description="This Privacy Policy explains what information Sendloom collects, how it is used, and what control you keep over the data attached to your account."
       eyebrow="Trust and transparency"

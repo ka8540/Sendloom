@@ -66,7 +66,7 @@ const chapters: Record<"data" | "control" | "product", Chapter> = {
     label: "Control",
     headline: { lead: "Know what happened.", emphasis: "And why." },
     intro:
-      "Delivery, opens, clicks, replies, and retries stay attached to the run that produced them, on the same screen that launched it."
+      "See what Gmail accepted, which sends need a retry, and how many people replied. Open signals help you spot activity."
   },
   product: {
     index: "04",
@@ -153,13 +153,13 @@ const safetyStages = [
     checks: [
       {
         icon: Reply,
-        title: "Replies pause follow-ups",
-        body: "When someone replies, you can stop their remaining follow-ups."
+        title: "Replies stop the follow-up",
+        body: "When Sendloom detects a reply, it skips the follow-up for that person."
       },
       {
         icon: History,
         title: "Run history",
-        body: "Review the list, template and sender behind any run in one place."
+        body: "Review the list, template and sender for your sequence."
       }
     ]
   }
@@ -231,8 +231,8 @@ export default function LandingPage() {
           Inline row. Real integrations, not invented customer logos. Marks are
           the vendors' own multi-colour artwork, inlined — see
           components/marketing/integration-marks. */}
-      <section className={styles.strip} aria-label="Supported integrations">
-        <p className={styles.stripLabel}>Works with the tools you already send from</p>
+      <section className={styles.strip} aria-label="Email accounts and file imports">
+        <p className={styles.stripLabel}>Connect your inbox and upload a list</p>
         <ul className={styles.stripList}>
           {integrations.map(({ Mark, name, slug }) => (
             <li key={slug} className={styles.stripItem}>

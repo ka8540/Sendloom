@@ -3,9 +3,9 @@ import { LEGAL_POLICIES } from "@/lib/legal-policies";
 
 const highlights = [
   {
-    label: "Zero tolerance",
-    value: "Enforced",
-    detail: "Sendloom enforces restrictions when abuse rules are violated."
+    label: "Enforcement",
+    value: "Restrictions",
+    detail: "Sendloom may restrict or suspend accounts that violate these rules."
   },
   {
     label: "Scope",
@@ -45,7 +45,7 @@ export default function AbusePage() {
     <LegalPage
       commitments={[
         "Accounts found violating these rules may be restricted or permanently suspended.",
-        "Sendloom actively monitors for patterns that suggest misuse.",
+        "Sendloom limits sending volume and skips suppressed addresses.",
         "Report abuse or misuse through the support contact listed on this site."
       ]}
       description="This Anti-Abuse Policy defines how Sendloom must and must not be used, and what happens when those rules are broken."

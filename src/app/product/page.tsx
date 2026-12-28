@@ -70,8 +70,8 @@ const features = [
     label: "Build a sequence",
     title: ["Turn contacts into", "conversations."],
     description:
-      "Choose your contacts, select your outreach, configure follow-ups, and launch a structured sequence.",
-    points: ["Build multi-step sequences", "Configure follow-ups", "Schedule and launch outreach"],
+      "Choose your audience and template, then schedule your first email and an optional reply in the same thread.",
+    points: ["Choose a Gmail sender", "Add one follow-up 1 to 10 days later", "Schedule and launch outreach"],
     video: PRODUCT_VIDEOS.sequences,
     videoTitle: "Sendloom sequence builder product demonstration"
   }

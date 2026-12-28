@@ -230,7 +230,7 @@ export function MarketingFooter() {
               </Link>
               <p className={`${styles.tagline} ${styles.reveal}`}>
                 {renderBrandText(
-                  "Controlled business outreach from a Gmail sender you own — import, write, sequence, and track every send in one calm workspace."
+                  "Import contacts, write personalized emails, and track your outreach from a connected Gmail account."
                 )}
               </p>
             </div>

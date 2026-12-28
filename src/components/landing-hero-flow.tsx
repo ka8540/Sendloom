@@ -6,7 +6,7 @@ const flowNodes = [
   { icon: Upload, label: "Leads imported", meta: "CSV & XLSX mapped" },
   { icon: Search, label: "People discovered", meta: "company · role · location" },
   { icon: FileText, label: "Template ready", meta: "HTML · merge vars" },
-  { icon: Workflow, label: "Sequence built", meta: "sender + window set" },
+  { icon: Workflow, label: "Sequence built", meta: "sender + time set" },
   { icon: Mail, label: "Sent via Gmail", meta: "connected sender" },
   { icon: Activity, label: "Run tracked", meta: "opens · replies · retries" }
 ] as const;
@@ -70,7 +70,7 @@ export function LandingHeroFlow() {
 
         <div className={styles.heroPanelFooter} aria-hidden="true">
           <span className={styles.heroPanelFooterDot} />
-          <span>Run paced · follow-ups scheduled</span>
+          <span>Run paced · follow-up scheduled</span>
           <span className={styles.heroCaret} />
         </div>
       </div>
@@ -85,7 +85,7 @@ export function LandingHeroFlow() {
 
       <div className={`${styles.heroChipWrap} ${styles.heroChipWrapBottom}`} data-pointer-parallax="12" aria-hidden="true">
         <aside className={`${styles.heroChip} ${styles.heroChipBottom}`}>
-          <span className={styles.heroChipLabel}>Delivery</span>
+          <span className={styles.heroChipLabel}>Activity</span>
           <strong className={styles.heroChipValue}>Opens · replies · retries</strong>
           <span className={styles.heroChipMeta}>Attached to the campaign</span>
         </aside>

@@ -48,8 +48,8 @@ const highlights = [
   },
   {
     label: "Visibility",
-    value: "Live tracking",
-    detail: "Replies, opens, delivery state, failures, and sequence progress stay visible."
+    value: "Sequence activity",
+    detail: "Review sends, detected opens, replies, and failures."
   }
 ] as const;
 
@@ -125,7 +125,7 @@ const faqSections = [
       {
         question: "What file types can I import?",
         answer:
-          "Sendloom supports CSV and XLSX uploads so users can bring in contact lists from spreadsheets and map columns to template fields."
+          "Upload a CSV or XLSX file and map its columns to template fields. For Google Sheets or files in Google Drive, download a CSV or XLSX copy first. Sendloom does not sync changes from those services."
       },
       {
         question: "Can Sendloom detect my spreadsheet columns?",
@@ -146,7 +146,7 @@ const faqSections = [
       {
         question: "Are Discover emails verified?",
         answer:
-          "Not always. Many Discover email addresses are inferred from names, company domains, and common patterns. Inferred addresses are best guesses, not guaranteed-verified contacts, so treat them as a starting point."
+          "Treat inferred addresses as suggestions. Confidence reflects the evidence for a company’s email pattern. Even a high-confidence address can bounce."
       },
       {
         question: "How should I use inferred emails?",
@@ -167,6 +167,11 @@ const faqSections = [
         question: "Can I export or import Discover results?",
         answer:
           "Yes. You can export Discover results and bring the people you select into your imports, so they can flow into templates and sequences like any other contact list."
+      },
+      {
+        question: "Can I reach someone without a usable email address?",
+        answer:
+          "If the person has a LinkedIn profile link, you can open it even when their email is marked invalid. When a suggested connection note is available, review and copy it. You send the invitation yourself on LinkedIn."
       },
       {
         question: "How do I report wrong Discover data?",
@@ -250,6 +255,16 @@ const faqSections = [
         answer: "Yes. Sendloom supports immediate, one-time, and recurring schedules for outreach sequences."
       },
       {
+        question: "How do follow-ups work?",
+        answer:
+          "Choose one optional follow-up template in Message. In Timing, choose a delay of 1 to 10 days and optionally set a time of day. Sendloom checks the original Gmail thread before sending. It skips recipients who replied or whose first email failed. Follow-ups cannot send while the sequence is paused."
+      },
+      {
+        question: "How do I handle opt-outs?",
+        answer:
+          "Sendloom skips suppressed addresses. It does not automatically add an unsubscribe link to sequence emails. Provide a way to opt out and honor requests before sending again."
+      },
+      {
         question: "Can I pause or resume a sequence?",
         answer:
           "Yes. Users can launch, pause, resume, relaunch, and delete sequences from the sequence workspace."
@@ -268,7 +283,7 @@ const faqSections = [
       {
         question: "What can I track in Sendloom?",
         answer:
-          "Sendloom tracks sequence progress, delivery state, recipient activity, replies, opens, failures, and attention states from the Overview and sequence detail pages."
+          "Check Overview for progress and open a sequence to review recipient activity, failures, and retries. Sent means Gmail accepted the email. Inbox delivery can still fail."
       },
       {
         question: "Does the dashboard update while a sequence is running?",
@@ -278,12 +293,12 @@ const faqSections = [
       {
         question: "Can Sendloom track replies?",
         answer:
-          "Yes. Reply syncing is tied to connected Gmail senders, and reply counts are shown inside sequence detail views."
+          "Yes. Sendloom matches replies from your connected Gmail inbox to emails sent through Sendloom. Check the Sequences list for reply counts after syncing."
       },
       {
         question: "Are opens and clicks tracked?",
         answer:
-          "Sendloom includes open and click tracking routes. Open tracking works through a tracking pixel added to rendered HTML email output."
+          "A small image in the first email can signal an open when it loads. Image blocking and automatic loading can make open counts inaccurate. Sendloom does not automatically track clicks on links in your emails."
       },
       {
         question: "What can admins manage?",
