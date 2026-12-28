@@ -35,7 +35,7 @@ The UI is branded **Sendloom**. The npm package name in `package.json` is still 
 
 ## Current product surface
 
-The operator sidebar (`src/components/nav.tsx`) is the authoritative list of live surfaces:
+The expanded operator sidebar (`src/components/nav.tsx`) groups Overview, Discover, and Imports under **Workspace**, Templates and Sequences under **Outreach**, and Analysis under **Reports**. Collapsing the sidebar hides the headings and keeps the icons in the same order.
 
 | Nav item | Route | What it is |
 | --- | --- | --- |

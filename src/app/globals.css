@@ -673,6 +673,20 @@ html[data-sidebar-collapsed="true"] .shell {
   }
 }
 
+.nav-group-title {
+  margin: 0;
+  padding-inline-start: 1rem;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+.nav-group-title:not(:first-child) {
+  margin-top: 0.75rem;
+}
+
 .nav {
   display: grid;
   gap: 0.35rem;
@@ -688,6 +702,15 @@ html[data-sidebar-collapsed="true"] .shell {
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
+  }
+
+  /* Keep the existing hit areas and let the headings separate groups. */
+  html:not([data-sidebar-collapsed="true"]) .sidebar:not(.is-collapsed) .nav:has(> .nav-group-title) {
+    gap: 0;
+  }
+
+  .nav-group-title {
+    padding-inline-start: 0.85rem;
   }
 
   html:not([data-sidebar-collapsed="true"]) .sidebar:not(.is-collapsed) .nav::-webkit-scrollbar {
@@ -929,6 +952,8 @@ html[data-sidebar-collapsed="true"] .shell {
   flex-shrink: 0;
 }
 
+.sidebar.is-collapsed .nav-group-title,
+html[data-sidebar-collapsed="true"] .sidebar .nav-group-title,
 .sidebar.is-collapsed .nav-section-header,
 html[data-sidebar-collapsed="true"] .sidebar .nav-section-header {
   display: none;
