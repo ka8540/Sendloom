@@ -94,6 +94,8 @@ type NavItem = {
   href: Route;
   label: string;
   icon: LucideIcon;
+  /** Heading shown before the first item in a workspace section. */
+  section?: string;
   /** Match only the exact pathname, not sub-paths */
   exact?: boolean;
 };
@@ -112,6 +114,7 @@ export function AppNav({
   const [avatarFailed, setAvatarFailed] = useState(false);
   const analysisRouteActive = pathname === "/analysis" || pathname.startsWith("/analysis/");
   const [analysisOpen, setAnalysisOpen] = useState(analysisRouteActive);
+  const analysisToggle = useRef<HTMLButtonElement>(null);
   const previousPathnameRef = useRef(pathname);
   const toggleCollapsed = useCallback(() => {
     setCollapsed((current) => {
@@ -146,12 +149,12 @@ export function AppNav({
         { href: "/admin/audit" as Route, label: "Audit & Security", icon: ShieldUser },
       ]
     : [
-        { href: "/workspace" as Route, label: "Overview", icon: House },
+        { href: "/workspace" as Route, label: "Overview", icon: House, section: "Workspace" },
         { href: "/prospects" as Route, label: "Discover", icon: UserRoundSearch },
-        { href: "/imports" as Route, label: "Imports", icon: FileSpreadsheet },
+        { href: "/imports" as Route, label: "Imports", icon: FileSpreadsheet, section: "Outreach" },
         { href: "/templates" as Route, label: "Templates", icon: ScrollText },
         { href: "/campaigns" as Route, label: "Sequences", icon: SendHorizontal },
-        { href: "/analysis" as Route, label: "Analysis", icon: ChartNoAxesCombined },
+        { href: "/analysis" as Route, label: "Analysis", icon: ChartNoAxesCombined, section: "Reports" },
       ];
 
   const analysisItems: Array<{ href: Route; label: string }> = [
@@ -226,19 +229,33 @@ export function AppNav({
         </div>
       )}
 
-      <nav className="nav" aria-label={isAdmin ? "Admin navigation" : "Main navigation"}>
+      <nav
+        className="nav"
+        aria-label={isAdmin ? "Admin navigation" : "Main navigation"}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && analysisOpen && analysisToggle.current) {
+            setAnalysisOpen(false);
+            analysisToggle.current.focus();
+          }
+        }}
+      >
         {items.map((item) => {
           const active = item.exact
             ? pathname === item.href
             : pathname === item.href || pathname.startsWith(`${item.href}/`);
           const Icon = item.icon;
+          const heading = item.section && !collapsed ? (
+            <h2 className="nav-group-title">{item.section}</h2>
+          ) : null;
 
           const isAnalysis = String(item.href) === "/analysis";
 
           if (isAnalysis && !collapsed) {
             return (
               <Fragment key={item.href}>
+                {heading}
                 <button
+                  ref={analysisToggle}
                   className={`nav-item nav-analysis-toggle${active ? " is-active" : ""}`}
                   type="button"
                   onClick={() => setAnalysisOpen((current) => !current)}
@@ -279,16 +296,18 @@ export function AppNav({
           }
 
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`nav-item${active ? " is-active" : ""}`}
-              aria-current={active && !isAnalysis ? "page" : undefined}
-              title={collapsed ? item.label : undefined}
-            >
-              <Icon aria-hidden="true" />
-              <span>{item.label}</span>
-            </Link>
+            <Fragment key={item.href}>
+              {heading}
+              <Link
+                href={item.href}
+                className={`nav-item${active ? " is-active" : ""}`}
+                aria-current={active && !isAnalysis ? "page" : undefined}
+                title={collapsed ? item.label : undefined}
+              >
+                <Icon aria-hidden="true" />
+                <span>{item.label}</span>
+              </Link>
+            </Fragment>
           );
         })}
       </nav>
