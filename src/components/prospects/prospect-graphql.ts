@@ -1,3 +1,5 @@
+import type { PeopleFilters, PeopleView } from "@/lib/discover-people-view";
+
 // Frontend GraphQL helper for the Prospect Graph dashboard (/prospects).
 //
 // It talks to the existing single endpoint POST /api/graphql. CSRF is handled
@@ -286,6 +288,7 @@ export type Connection<T> = {
 };
 
 export type ProspectSelectionInput = {
+  filters?: PeopleFilters;
   companyId: string;
   mode: ProspectSelectionMode;
   selectedIds?: string[] | null;
@@ -603,8 +606,9 @@ export const COMPANY_DETAIL_QUERY = /* GraphQL */ `
 `;
 
 export const PEOPLE_QUERY = /* GraphQL */ `
-  query People($companyId: ID!, $category: PositionCategory, $location: String, $search: String, $first: Int!, $after: String) {
-    people(companyId: $companyId, positionCategory: $category, location: $location, search: $search, first: $first, after: $after) {
+  query People($view: PeopleView, $companyId: ID!, $category: PositionCategory, $location: String, $search: String, $first: Int!, $after: String) {
+    people(view: $view, companyId: $companyId, positionCategory: $category, location: $location, search: $search, first: $first, after: $after) {
+      statusCounts { status count }
       totalCount
       edges {
         cursor
@@ -992,6 +996,7 @@ export const CREATE_PROSPECT_IMPORT_MUTATION = /* GraphQL */ `
 // ---------------------------------------------------------------------------
 
 export type PeopleQueryVariables = {
+  view?: PeopleView;
   companyId: string;
   category?: PositionCategory | null;
   location?: string | null;
@@ -1008,6 +1013,7 @@ export type PeopleQueryVariables = {
  * location" group (searches that were run without a location).
  */
 export function buildPeopleVariables(args: {
+  view?: PeopleView;
   companyId: string;
   category?: PositionCategory | null;
   location?: string | null;
@@ -1016,6 +1022,7 @@ export function buildPeopleVariables(args: {
   after?: string | null;
 }): PeopleQueryVariables {
   return {
+    ...(args.view ? { view: args.view } : {}),
     companyId: args.companyId,
     category: args.category ?? null,
     location: args.location ?? null,

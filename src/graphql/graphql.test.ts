@@ -324,6 +324,53 @@ describe("Discover delivery-failure overlay (suppression-aware statuses)", () =>
     people(companyId: "comp_A", first: 10) { edges { node { id emailStatus } } }
   }`;
 
+  it("counts live invalid addresses before paging, reuses that scope for review and respects exclusions", async () => {
+    const prisma = createFakePrisma();
+    seedCompany(prisma, { id: "comp_A", userId: "user_A" });
+    prisma._state.positions.push({
+      id: "pos_1", companyId: "comp_A", category: "RECRUITING", displayName: "Recruiting", rawTitles: []
+    });
+    seedOverlayPerson(prisma, "first", "a@example.com");
+    seedOverlayPerson(prisma, "second", "b@example.com");
+    seedOverlayPerson(prisma, "usable", "c@example.com");
+    for (const email of ["a@example.com", "b@example.com"]) {
+      prisma._state.suppressions.push({ userId: "user_A", email, reason: "HARD_BOUNCE", source: "gmail-dsn" });
+    }
+    const filters = "{ statuses: [INVALID], emails: [HAS_EMAIL], profiles: [DIRECT] }";
+    const page = (after?: string) => graphql({
+      schema: prospectSchema,
+      source: `query ($after: String) {
+        people(companyId: "comp_A", view: { filters: ${filters}, sort: EMAIL }, first: 1, after: $after) {
+          totalCount statusCounts { status count } pageInfo { endCursor hasNextPage } edges { node { id emailStatus } }
+        }
+      }`,
+      variableValues: { after },
+      contextValue: makeContext({ user: FAKE_USER, prisma, userId: "user_A" })
+    });
+    const first = await page();
+    expect(first.errors).toBeUndefined();
+    expect(first.data?.people).toMatchObject({
+      totalCount: 2, edges: [{ node: { id: "first", emailStatus: "INVALID" } }],
+      statusCounts: expect.arrayContaining([{ status: "INVALID", count: 2 }, { status: "INFERRED_HIGH", count: 1 }]),
+      pageInfo: { hasNextPage: true }
+    });
+    const next = await page((first.data?.people as { pageInfo: { endCursor: string } }).pageInfo.endCursor);
+    expect(next.data?.people).toMatchObject({
+      totalCount: 2, edges: [{ node: { id: "second", emailStatus: "INVALID" } }], pageInfo: { hasNextPage: false }
+    });
+    const review = await graphql({
+      schema: prospectSchema,
+      source: `mutation {
+        reviewProspectSelection(input: {
+          companyId: "comp_A", mode: ALL_MATCHING, filters: ${filters}, excludedIds: ["second"]
+        }) { selectedCount exportableCount suppressedCount }
+      }`,
+      contextValue: makeContext({ user: FAKE_USER, prisma, userId: "user_A" })
+    });
+    expect(review.errors).toBeUndefined();
+    expect(review.data?.reviewProspectSelection).toEqual({ selectedCount: 1, exportableCount: 0, suppressedCount: 1 });
+  });
+
   it("a hard-bounced address reads INVALID everywhere (an address problem, not an app failure) and is never counted usable", async () => {
     const prisma = createFakePrisma();
     seedCompany(prisma, { id: "comp_A", userId: "user_A" });
@@ -1709,6 +1756,17 @@ describe("people query location filter (role/location groups)", () => {
     const connection = result.data?.people as { totalCount: number; edges: Array<{ node: { id: string } }> };
     return { totalCount: connection.totalCount, ids: connection.edges.map((edge) => edge.node.id).sort() };
   }
+
+  it("combines multiple groups, including blank locations, with email, confidence and text search", async () => {
+    const prisma = seedLocationGraph();
+    expect(await queryPeople(prisma, `, view: { filters: {
+      roles: [SOFTWARE_ENGINEERING, RECRUITING], locations: ["Canada", ""],
+      emails: [NO_EMAIL], statuses: [UNAVAILABLE]
+    } }`)).toEqual({ totalCount: 2, ids: ["p_bare", "p_ca_se"] });
+    expect(await queryPeople(prisma, `, search: "case", view: { filters: {
+      locations: ["Canada", "United States"], emails: [NO_EMAIL]
+    } }`)).toEqual({ totalCount: 1, ids: ["p_ca_se"] });
+  });
 
   it("filters people to the matching location group through allocations (#24)", async () => {
     const prisma = seedLocationGraph();

@@ -1,3 +1,5 @@
+import { samePeopleFilters, type PeopleFilters } from "@/lib/discover-people-view";
+
 // Pure presentation helpers for the Discover dashboard. No React / no DOM
 // imports here on purpose: this is where the page's branching logic lives so it
 // can be unit-tested under the project's node-only vitest setup.
@@ -958,15 +960,12 @@ export function formatDateTime(iso: string | null): string {
 // Location filters (People section, grouped company detail).
 // ---------------------------------------------------------------------------
 
-export const ALL_LOCATIONS_LABEL = "All locations";
-/** Dropdown option that clears the role filter (People section, detail page). */
-export const ALL_ROLES_LABEL = "All roles";
 /** Chip label for the group of searches that were run WITHOUT a location. */
 export const ANY_LOCATION_LABEL = "Any location";
 export const CLEAR_FILTERS_LABEL = "Clear filters";
 export const FILTERED_PEOPLE_EMPTY_TITLE = "No people match these filters.";
 export const FILTERED_PEOPLE_EMPTY_BODY =
-  "Try a different role or location, or clear the filters to see everyone.";
+  "Try a different view or clear the filters to see everyone.";
 
 export type LocationFilterOption = {
   /** Canonical location key (normalizeRoleGroupToken); "" = "Any location". */
@@ -1027,6 +1026,7 @@ export type ExplicitProspectSelection = {
 };
 
 export type AllMatchingProspectSelection = {
+  filters?: PeopleFilters;
   mode: "allMatching";
   companyId: string;
   positionCategory: PositionCategory | null;
@@ -1038,6 +1038,7 @@ export type AllMatchingProspectSelection = {
 export type ProspectSelectionState = ExplicitProspectSelection | AllMatchingProspectSelection;
 export type PageSelectionState = "checked" | "unchecked" | "indeterminate";
 export type ProspectSelectionScope = {
+  filters?: PeopleFilters;
   companyId: string;
   positionCategory: PositionCategory | null;
   location: string | null;
@@ -1045,6 +1046,7 @@ export type ProspectSelectionScope = {
 };
 
 export function buildProspectSelectionScope(scope: {
+  filters?: PeopleFilters;
   companyId: string;
   positionCategory?: PositionCategory | null;
   location?: string | null;
@@ -1052,6 +1054,7 @@ export function buildProspectSelectionScope(scope: {
 }): ProspectSelectionScope {
   const trimmedSearch = scope.search?.trim();
   return {
+    ...(scope.filters ? { filters: scope.filters } : {}),
     companyId: scope.companyId,
     positionCategory: scope.positionCategory ?? null,
     location:
@@ -1082,6 +1085,7 @@ export function scopeMatchesSelection(
     selection.companyId === normalizedScope.companyId &&
     selection.positionCategory === normalizedScope.positionCategory &&
     selection.location === normalizedScope.location &&
+    samePeopleFilters(selection.filters, normalizedScope.filters) &&
     selection.search === normalizedScope.search
   );
 }
@@ -1209,6 +1213,7 @@ export function buildProspectSelectionInput(
   return {
     companyId,
     mode: "ALL_MATCHING",
+    ...(selection.filters ? { filters: selection.filters } : {}),
     selectedIds: [],
     excludedIds: Array.from(selection.excludedIds),
     positionCategory: selection.positionCategory,
@@ -1524,6 +1529,7 @@ function canonicalRoleGroupRepresentatives(
 }
 
 export function resolveAddMoreTarget(input: {
+  filters?: Pick<PeopleFilters, "roles" | "locations">;
   activeCategory: PositionCategory | null;
   /**
    * Canonical key of the active location chip (normalizeRoleGroupToken), "" for
@@ -1545,15 +1551,20 @@ export function resolveAddMoreTarget(input: {
   // role must never present as two chooser options, and if they are the only
   // group there is nothing to choose.
   let groups = canonicalRoleGroupRepresentatives(ready, input.currentSearchId);
-  if (input.activeLocationKey !== null && input.activeLocationKey !== undefined) {
-    const inLocation = groups.filter((search) => {
+  const locations = input.filters?.locations ?? (input.activeLocationKey == null ? [] : [input.activeLocationKey]);
+  const roles = input.filters?.roles ?? (input.activeCategory ? [input.activeCategory] : []);
+  if (locations.length || roles.length) {
+    const matching = groups.filter((search) => {
       const tokens = normalizeRoleGroupTokens(search.requestedLocations);
-      return input.activeLocationKey === "" ? tokens.length === 0 : tokens.includes(input.activeLocationKey!);
+      const inLocation = !locations.length || (tokens.length
+        ? tokens.some((key) => locations.includes(key))
+        : locations.includes(""));
+      return inLocation && (!roles.length || roles.some((role) => search.positionCategories.includes(role)));
     });
-    // A chip that matches no group (stale UI state) falls back to all groups —
-    // the user is then asked to choose rather than silently mistargeted.
-    if (inLocation.length > 0) {
-      groups = inLocation;
+    // A multi-value filter must never silently expand an unrelated group.
+    if (matching.length > 0) groups = matching;
+    if ((roles.length > 1 || locations.length > 1) && groups.length > 1) {
+      return { kind: "choose", options: groups };
     }
   }
   if (groups.length === 1) {
