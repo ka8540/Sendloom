@@ -35,7 +35,7 @@ The UI is branded **Sendloom**. The npm package name in `package.json` is still 
 
 ## Current product surface
 
-The expanded operator sidebar (`src/components/nav.tsx`) groups Overview, Discover, and Imports under **Workspace**, Templates and Sequences under **Outreach**, and Analysis under **Reports**. Collapsing the sidebar hides the headings and keeps the icons in the same order.
+The expanded operator sidebar (`src/components/nav.tsx`) groups Overview and Discover under **Workspace**, Imports, Templates, and Sequences under **Outreach**, and Analysis under **Reports**. Collapsing the sidebar hides the headings and keeps the icons in the same order. Opening Analysis keeps the primary links in place. On desktop windows shorter than 720px, the five report links use two columns.
 
 | Nav item | Route | What it is |
 | --- | --- | --- |

@@ -115,7 +115,6 @@ export function AppNav({
   const analysisRouteActive = pathname === "/analysis" || pathname.startsWith("/analysis/");
   const [analysisOpen, setAnalysisOpen] = useState(analysisRouteActive);
   const previousPathnameRef = useRef(pathname);
-  const analysisToggleRef = useRef<HTMLButtonElement>(null);
   const toggleCollapsed = useCallback(() => {
     setCollapsed((current) => {
       const nextCollapsed = !current;
@@ -129,18 +128,6 @@ export function AppNav({
     setCollapsed(storedCollapsed);
     storeSidebarCollapsed(storedCollapsed);
   }, [initialCollapsed]);
-
-  useIsomorphicLayoutEffect(() => {
-    const toggle = analysisToggleRef.current;
-    const nav = toggle?.parentElement;
-    if (!analysisOpen || !toggle || !nav || nav.scrollHeight <= nav.clientHeight) {
-      return;
-    }
-
-    // Reveal the final group on short screens without scrolling the page or
-    // pushing the Analysis toggle above the navigation viewport.
-    nav.scrollTop += toggle.getBoundingClientRect().top - nav.getBoundingClientRect().top;
-  }, [analysisOpen, collapsed]);
 
   useEffect(() => {
     if (previousPathnameRef.current === pathname) {
@@ -163,8 +150,8 @@ export function AppNav({
     : [
         { href: "/workspace" as Route, label: "Overview", icon: House, section: "Workspace" },
         { href: "/prospects" as Route, label: "Discover", icon: UserRoundSearch },
-        { href: "/imports" as Route, label: "Imports", icon: FileSpreadsheet },
-        { href: "/templates" as Route, label: "Templates", icon: ScrollText, section: "Outreach" },
+        { href: "/imports" as Route, label: "Imports", icon: FileSpreadsheet, section: "Outreach" },
+        { href: "/templates" as Route, label: "Templates", icon: ScrollText },
         { href: "/campaigns" as Route, label: "Sequences", icon: SendHorizontal },
         { href: "/analysis" as Route, label: "Analysis", icon: ChartNoAxesCombined, section: "Reports" },
       ];
@@ -258,7 +245,6 @@ export function AppNav({
               <Fragment key={item.href}>
                 {heading}
                 <button
-                  ref={analysisToggleRef}
                   className={`nav-item nav-analysis-toggle${active ? " is-active" : ""}`}
                   type="button"
                   onClick={() => setAnalysisOpen((current) => !current)}

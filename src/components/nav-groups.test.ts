@@ -15,11 +15,15 @@ describe("workspace sidebar groups", () => {
     const nav = markup.match(/<nav\b[^>]*>(.*?)<\/nav>/s)?.[1] ?? "";
     const labels = Array.from(nav.matchAll(/<(?:h2|span)\b[^>]*>([^<]+)<\//g), match => match[1]);
     expect(labels).toEqual([
-      "Workspace", "Overview", "Discover", "Imports",
-      "Outreach", "Templates", "Sequences",
+      "Workspace", "Overview", "Discover",
+      "Outreach", "Imports", "Templates", "Sequences",
       "Reports", "Analysis"
     ]);
     expect(nav).toContain('aria-expanded="true"');
+    const reports = Array.from(nav.matchAll(/href="(\/analysis[^"]*)"/g), match => match[1]);
+    expect(reports).toEqual([
+      "/analysis", "/analysis/engagement", "/analysis/sequences", "/analysis/reliability", "/analysis/senders"
+    ]);
     expect(nav).toMatch(/<a [^>]*aria-current="page"[^>]*>.*?Engagement<\/a>/);
   });
 
