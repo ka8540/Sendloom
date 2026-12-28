@@ -7,12 +7,15 @@ import { usePathname } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  ArrowLeft,
   ChartNoAxesCombined,
   ChevronDown,
   CircleUserRound,
   FileSpreadsheet,
   House,
   LayoutDashboard,
+  Mail,
+  MousePointerClick,
   PanelLeftClose,
   PanelLeftOpen,
   ScrollText,
@@ -114,6 +117,7 @@ export function AppNav({
   const [avatarFailed, setAvatarFailed] = useState(false);
   const analysisRouteActive = pathname === "/analysis" || pathname.startsWith("/analysis/");
   const [analysisOpen, setAnalysisOpen] = useState(analysisRouteActive);
+  const analysisToggle = useRef<HTMLButtonElement>(null);
   const previousPathnameRef = useRef(pathname);
   const toggleCollapsed = useCallback(() => {
     setCollapsed((current) => {
@@ -156,12 +160,12 @@ export function AppNav({
         { href: "/analysis" as Route, label: "Analysis", icon: ChartNoAxesCombined, section: "Reports" },
       ];
 
-  const analysisItems: Array<{ href: Route; label: string }> = [
-    { href: "/analysis" as Route, label: "Summary" },
-    { href: "/analysis/engagement" as Route, label: "Engagement" },
-    { href: "/analysis/sequences" as Route, label: "Sequences" },
-    { href: "/analysis/reliability" as Route, label: "Reliability" },
-    { href: "/analysis/senders" as Route, label: "Senders" }
+  const analysisItems: NavItem[] = [
+    { href: "/analysis" as Route, label: "Summary", icon: LayoutDashboard },
+    { href: "/analysis/engagement" as Route, label: "Engagement", icon: MousePointerClick },
+    { href: "/analysis/sequences" as Route, label: "Sequences", icon: SendHorizontal },
+    { href: "/analysis/reliability" as Route, label: "Reliability", icon: Activity },
+    { href: "/analysis/senders" as Route, label: "Senders", icon: Mail }
   ];
 
   // Account is a settings/utility item, deliberately kept OUT of the primary
@@ -228,7 +232,16 @@ export function AppNav({
         </div>
       )}
 
-      <nav className="nav" aria-label={isAdmin ? "Admin navigation" : "Main navigation"}>
+      <nav
+        className="nav"
+        aria-label={isAdmin ? "Admin navigation" : "Main navigation"}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && analysisOpen && analysisToggle.current) {
+            setAnalysisOpen(false);
+            analysisToggle.current.focus();
+          }
+        }}
+      >
         {items.map((item) => {
           const active = item.exact
             ? pathname === item.href
@@ -245,15 +258,19 @@ export function AppNav({
               <Fragment key={item.href}>
                 {heading}
                 <button
+                  ref={analysisToggle}
                   className={`nav-item nav-analysis-toggle${active ? " is-active" : ""}`}
                   type="button"
                   onClick={() => setAnalysisOpen((current) => !current)}
                   aria-expanded={analysisOpen}
                   aria-controls={ANALYSIS_NAVIGATION_ID}
-                  aria-label={`${analysisOpen ? "Collapse" : "Expand"} Analysis navigation`}
                 >
                   <Icon aria-hidden="true" />
                   <span>{item.label}</span>
+                  <span className="nav-analysis-back">
+                    <ArrowLeft aria-hidden="true" />
+                    Back to menu
+                  </span>
                   <ChevronDown
                     className={`nav-analysis-chevron${analysisOpen ? " is-open" : ""}`}
                     aria-hidden="true"
@@ -265,7 +282,9 @@ export function AppNav({
                   aria-label="Analysis navigation"
                   hidden={!analysisOpen}
                 >
+                  <h2 className="nav-analysis-heading">Analysis</h2>
                   {analysisItems.map((analysisItem) => {
+                    const ReportIcon = analysisItem.icon;
                     const childActive = pathname === analysisItem.href;
                     return (
                       <Link
@@ -275,6 +294,7 @@ export function AppNav({
                         aria-current={childActive ? "page" : undefined}
                       >
                         <span aria-hidden="true" />
+                        <ReportIcon aria-hidden="true" />
                         {analysisItem.label}
                       </Link>
                     );
