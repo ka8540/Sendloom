@@ -72,6 +72,7 @@ import {
 } from "@/components/analysis/analysis-charts";
 import { AnalysisInfo, formatAnalysisNumber } from "@/components/analysis/analysis-ui";
 
+import { OptOutVisuals } from "./opt-out-visuals";
 import styles from "./analysis.module.css";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -87,7 +88,8 @@ const PAGE_META: Record<AnalysisPage, { label: string; subtitle: string; href: R
   engagement: { label: "Engagement", subtitle: "Track engagement across your outreach.", href: "/analysis/engagement" as Route },
   sequences: { label: "Sequences", subtitle: "Compare sequence and template performance.", href: "/analysis/sequences" as Route },
   reliability: { label: "Reliability", subtitle: "Understand failures, pauses, and sending health.", href: "/analysis/reliability" as Route },
-  senders: { label: "Senders", subtitle: "Compare connected Gmail senders and capacity.", href: "/analysis/senders" as Route }
+  senders: { label: "Senders", subtitle: "Compare connected Gmail senders and capacity.", href: "/analysis/senders" as Route },
+  "opt-outs": { label: "Opt-outs", subtitle: "See when people opt out and which emails were skipped.", href: "/analysis/opt-outs" as Route }
 };
 
 // Stable help-tour targets for the Analysis guide: one per tab, keyed by page.
@@ -96,7 +98,8 @@ const TAB_TOUR_TARGETS: Record<AnalysisPage, string> = {
   engagement: "analysis-tab-engagement",
   sequences: "analysis-tab-sequences",
   reliability: "analysis-tab-reliability",
-  senders: "analysis-tab-senders"
+  senders: "analysis-tab-senders",
+  "opt-outs": "analysis-tab-opt-outs"
 };
 
 const METRIC_ICONS: Record<AnalysisMetric["icon"], ComponentType<{ "aria-hidden"?: boolean }>> = {
@@ -728,7 +731,7 @@ export function AnalysisWorkspace({ page }: { page: AnalysisPage }) {
           ? <ReliabilityVisuals data={data} />
           : data?.page === "senders"
             ? <SendersVisuals data={data} />
-            : null;
+            : data?.page === "opt-outs" ? <OptOutVisuals data={data} /> : null;
 
   return (
     <div className={styles.workspace} aria-busy={loading}>

@@ -262,7 +262,7 @@ const faqSections = [
       {
         question: "How do I handle opt-outs?",
         answer:
-          "Sendloom skips suppressed addresses. It does not automatically add an unsubscribe link to sequence emails. Provide a way to opt out and honor requests before sending again."
+          "Sendloom adds an unsubscribe link to sequence emails and follow-ups. An opt-out blocks future outreach from all your connected senders and skips pending follow-ups. Review totals in Analysis under Opt-outs. Honor any requests you receive by reply too."
       },
       {
         question: "Can I pause or resume a sequence?",

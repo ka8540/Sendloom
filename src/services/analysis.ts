@@ -43,6 +43,7 @@ import type {
   AnalysisTrendPoint
 } from "@/lib/analysis-types";
 import { getGmailDailySendWindow } from "@/lib/daily-send-limit";
+import { getOptOutAnalysis } from "@/services/opt-out-analysis";
 import { prisma } from "@/lib/db";
 
 const TRACKED_JOB_STATUSES: RecipientJobStatus[] = ["SENT", "OPENED", "CLICKED", "BOUNCED", "COMPLAINED"];
@@ -1429,6 +1430,7 @@ export async function getAnalysisPageData(args: {
   page: AnalysisPage;
   range: AnalysisRange;
 }): Promise<AnalysisResponse> {
+  if (args.page === "opt-outs") return getOptOutAnalysis(args.userId, args.range);
   const context = await loadContext(args.userId, args.range);
   switch (args.page) {
     case "overview":

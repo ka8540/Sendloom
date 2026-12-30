@@ -1873,6 +1873,7 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
     let submitting = false;
     let accepted = false;
     let submissionRecorded = false;
+    let lateSuppression: string | undefined;
     let attemptId: string | null = null;
 
     // MANDATORY final guard: re-check live suppression immediately before the
@@ -1983,6 +1984,7 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
       submitting = true;
       attemptId = rfcMessageId;
       const response = await sendEmail({
+        outreach: { userId: scope.userId, campaignId: latestJob.campaignRun.campaignId },
         rfcMessageId,
         onSubmissionStart: async () => {
           await startGmailSubmission({
@@ -1995,6 +1997,17 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
           });
           submissionRecorded = true;
           activeReservationId = null;
+          // Consent can change during OAuth, attachment loading or the quota handoff.
+          if (scope.userId) {
+            const block = await prisma.suppression.findUnique({
+              where: { userId_email: { userId: scope.userId, email: latestJob.recipientEmail.trim().toLowerCase() } },
+              select: { reason: true }
+            });
+            if (block) {
+              lateSuppression = block.reason;
+              throw new Error("Recipient suppressed before Gmail submission.");
+            }
+          }
         },
         from: `${sender.name} <${sender.fromEmail}>`,
         to: latestJob.recipientEmail,
@@ -2040,6 +2053,14 @@ async function processRecipientJob(recipientJob: RecipientJobWithContext) {
       // An accepted message must never be sent again because bookkeeping failed.
       if (accepted) throw caught;
       const error = !submitting ? new DeliveryStageError(caught instanceof Error ? caught.message : String(caught), "pre-send") : caught;
+      if (lateSuppression && attemptId) {
+        await settleGmailSubmission(attemptId, "EXCLUDED");
+        await markRecipientAttempt({
+          jobId: latestJob.id, status: "SUPPRESSED", failureCode: "SUPPRESSED_RECIPIENT",
+          lastError: lateSuppression === "UNSUBSCRIBED" ? "Unsubscribed" : "On the suppression list"
+        });
+        return { processed: true, rateLimited: false };
+      }
       if (submissionRecorded && attemptId) {
         await settleGmailSubmission(attemptId, gmailSubmissionFailureOutcome(error));
       }
