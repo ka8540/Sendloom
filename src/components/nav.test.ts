@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
+import { analysisNavigation } from "./analysis/analysis-navigation";
 
 // nav.tsx / session-controls.tsx are "use client" components and the suite runs
 // in a node env (no DOM), so wiring is verified via source assertions — the same
@@ -50,9 +51,9 @@ describe("admin command center navigation", () => {
 describe("expanded Analysis navigation", () => {
   it("renames only the Analysis overview label to Summary", () => {
     expect(operatorNavBlock()).toContain('{ href: "/workspace" as Route, label: "Overview"');
-    expect(NAV_SOURCE).toContain('{ href: "/analysis" as Route, label: "Summary" }');
-    expect(ANALYSIS_WORKSPACE_SOURCE).toContain('overview: { label: "Summary"');
-    expect(ANALYSIS_WORKSPACE_SOURCE).toContain('href: "/analysis" as Route');
+    expect(analysisNavigation.overview).toMatchObject({ href: "/analysis", label: "Summary" });
+    expect(NAV_SOURCE).toContain("Object.values(analysisNavigation)");
+    expect(ANALYSIS_WORKSPACE_SOURCE).toContain("Object.entries(analysisNavigation)");
   });
 
   it("uses an accessible button and chevron only for the expanded Analysis parent", () => {

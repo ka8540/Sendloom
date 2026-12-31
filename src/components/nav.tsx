@@ -21,6 +21,7 @@ import {
   UserRoundSearch,
   Users,
 } from "lucide-react";
+import { analysisNavigation } from "@/components/analysis/analysis-navigation";
 import { BrandText } from "@/components/brand-text";
 import { SendloomLogo } from "@/components/sendloom-logo";
 import { SessionControls } from "@/components/session-controls";
@@ -157,14 +158,6 @@ export function AppNav({
         { href: "/analysis" as Route, label: "Analysis", icon: ChartNoAxesCombined, section: "Reports" },
       ];
 
-  const analysisItems: Array<{ href: Route; label: string }> = [
-    { href: "/analysis" as Route, label: "Summary" },
-    { href: "/analysis/engagement" as Route, label: "Engagement" },
-    { href: "/analysis/sequences" as Route, label: "Sequences" },
-    { href: "/analysis/reliability" as Route, label: "Reliability" },
-    { href: "/analysis/senders" as Route, label: "Senders" }
-  ];
-
   // Account is a settings/utility item, deliberately kept OUT of the primary
   // product navigation. Non-admins get it in the lower footer section (below
   // the theme control, above logout); admins manage accounts elsewhere.
@@ -276,7 +269,7 @@ export function AppNav({
                   aria-label="Analysis navigation"
                   hidden={!analysisOpen}
                 >
-                  {analysisItems.map((analysisItem) => {
+                  {Object.values(analysisNavigation).map((analysisItem) => {
                     const childActive = pathname === analysisItem.href;
                     return (
                       <Link

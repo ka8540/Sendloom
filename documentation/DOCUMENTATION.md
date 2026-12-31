@@ -149,7 +149,7 @@ The 227 commits between the previous documentation baseline and the 2026-08-04 d
 
 | Area | What changed |
 | --- | --- |
-| Product navigation | Analysis added to the operator sidebar with a nested, expandable five-item submenu; Account added as a footer utility item below the theme control; Discover split into a list route and a detail route; a shared `WorkspacePageHeader` now provides the title/subtitle/actions block on list and dashboard pages. |
+| Product navigation | Analysis added to the operator sidebar with a nested, expandable six-item submenu; Account added as a footer utility item below the theme control; Discover split into a list route and a detail route; a shared `WorkspacePageHeader` now provides the title/subtitle/actions block on list and dashboard pages. |
 | Overview | `/workspace` was rebuilt around a compact page header, a four-cell operational summary strip, quick actions, a four-row recent-sequence preview with client-side search, a Gmail send-window card, and a derived recent-activity feed. The previous analytics-pulse and overview-summary modules were removed. Summary metrics now link into the Sequences dashboard with a preselected status filter. |
 | Analysis | Six-tab reporting workspace (`/analysis`, `/analysis/engagement`, `/analysis/sequences`, `/analysis/reliability`, `/analysis/senders`, `/analysis/opt-outs`) with a shared shell, 7/30-day presets, prior-period comparisons, per-metric information tooltips, Recharts visualizations, a `GET /api/analysis/[page]` aggregation endpoint, a client-side CSV export, and a six-step guided tour. |
 | Sequences | `/campaigns` was rebuilt as a dashboard-only surface: four summary cards, a health panel, a control bar with search plus Status and Email-account dropdowns, 5-row pagination, and full URL state. `/campaigns/new` became a dedicated creation route. Sequence detail gained a **Check bounces** action and reworked delivery metrics. |
@@ -645,7 +645,7 @@ All pages require admin authority. Old standalone routes redirect to their new w
 | `POST /api/campaigns/[id]/wait-for-slot` | Enter the execution waiting queue | Verified owner + `campaignLaunch` | Used when concurrency capacity is full. |
 | `POST /api/campaigns/[id]/sync-bounces` | Manual delivery-status check | Verified owner + CSRF | 6/min per user, `maxDuration` 60s. Returns counts only — never Gmail message content. 409 for non-Gmail or disconnected senders, 503 for a transient Gmail failure. Audit logged. |
 | `GET /api/campaigns/[id]/attachments/[attachmentIndex]` | Authenticated attachment download | Verified owner | Private/no-store, safe content disposition, inline only for image/audio/video, PDF, and plain text. |
-| `GET /api/analysis/[page]` | Aggregated Analysis payload | Verified user | `page` ∈ `overview`, `engagement`, `sequences`, `reliability`, `senders`; unknown values 404. `from`/`to` are UTC date keys; unsupported ranges normalize to the last 7 days rather than erroring. `Cache-Control: private, no-store`. Aggregation failure returns a generic 500. |
+| `GET /api/analysis/[page]` | Aggregated Analysis payload | Verified user | `page` ∈ `overview`, `engagement`, `sequences`, `reliability`, `senders`, `opt-outs`; unknown values 404. `from`/`to` are UTC date keys; unsupported ranges normalize to the last 7 days rather than erroring. `Cache-Control: private, no-store`. Aggregation failure returns a generic 500. |
 | `POST /api/senders/[id]/sync-bounces` | Per-sender delivery-status sync | Verified owner + CSRF | Bounded, incremental Gmail history read. |
 | `POST /api/incidents` | File an incident report | Verified user + CSRF | Used by the automatic error recovery flow and the manual Report issue dialog. Idempotency key per open. |
 | `POST /api/incidents/events` | Record incident lifecycle events | Verified user + CSRF | Supporting telemetry for the recovery flow. |
@@ -1315,7 +1315,7 @@ Operator nav:
 - Imports (`/imports`)
 - Templates (`/templates`)
 - Sequences (`/campaigns`)
-- Analysis (`/analysis`) — expandable to Summary, Engagement, Sequences, Reliability, Senders
+- Analysis (`/analysis`) — expandable to Summary, Engagement, Sequences, Reliability, Senders, Opt-outs
 
 Sidebar footer (non-admin): theme control, **Account** (`/account`), logout.
 
@@ -3172,7 +3172,7 @@ Credentials are never returned to this page. Capacity is read per sender through
 
 ### Opt-outs after Senders
 
-The last tab in Analysis combines daily totals against the preceding equal period with a source donut and a sequence breakdown. It adds no sidebar entry or recipient directory. The authenticated `GET /api/analysis/opt-outs` response and CSV contain aggregate counts only.
+The last tab in Analysis combines daily totals against the preceding equal period with a source donut and a sequence breakdown. The Opt-outs link appears directly below Senders in the Analysis submenu. There is no separate recipient directory. The authenticated `GET /api/analysis/opt-outs` response and CSV contain aggregate counts only.
 
 - Opt-outs count first recorded requests per workspace address in the local 7- or 30-day range. Initial, follow-up and unknown attribution refer to the link used.
 - The rate divides requests recorded in the period by confirmed sequence sends in that period, including replies sent as follow-ups. Requests from older emails can push the ratio above 100%. No sends yields a dash. The denominator excludes tests and ledger rows without a provider message ID.
@@ -3477,7 +3477,7 @@ Pacing waits and safety pauses delay work; they never mark a recipient failed. O
 
 **Active state** is matched from the current pathname: exact match or a `/<href>/` prefix, except for admin Overview, which is exact-only so it does not light up on every admin sub-page. The active row is drawn with a left accent bar and a coloured icon and label on a transparent row background — the solid-fill treatment and the wider layout variant were both evaluated and reverted.
 
-**Analysis navigation** is nested. When the sidebar is expanded, Analysis renders as a `button` with `aria-expanded` and `aria-controls` pointing at a submenu containing Summary, Engagement, Sequences, Reliability, and Senders. The submenu opens automatically when the route is under `/analysis` and follows the route on navigation, but a manual toggle is respected while the user stays on the same path. Child links match exactly, so only the visible page is marked `aria-current="page"`. When the sidebar is collapsed the submenu is not rendered; Analysis becomes a plain link to `/analysis` with a `title` tooltip, as every other collapsed item does.
+**Analysis navigation** is nested. When the sidebar is expanded, Analysis renders as a `button` with `aria-expanded` and `aria-controls` pointing at a submenu containing Summary, Engagement, Sequences, Reliability, Senders, and Opt-outs. The sidebar and tabs share their labels, order and routes through `src/components/analysis/analysis-navigation.ts`. The submenu opens automatically when the route is under `/analysis` and follows the route on navigation, but a manual toggle is respected while the user stays on the same path. Child links match exactly, so only the visible page is marked `aria-current="page"`. When the sidebar is collapsed the submenu is not rendered; Analysis becomes a plain link to `/analysis` with a `title` tooltip, as every other collapsed item does.
 
 **Account** is deliberately outside the product nav. It is passed to `SessionControls` as a utility item and appears in the footer below the theme control and above logout, for non-admin users only.
 

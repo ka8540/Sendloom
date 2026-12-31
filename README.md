@@ -35,7 +35,7 @@ The UI is branded **Sendloom**. The npm package name in `package.json` is still 
 
 ## Current product surface
 
-The expanded operator sidebar (`src/components/nav.tsx`) groups Overview and Discover under **Workspace**, Imports, Templates, and Sequences under **Outreach**, and Analysis under **Reports**. Collapsing the sidebar hides the headings and keeps the icons in the same order. Analysis expands in place below Reports. Its five links stay in one column alongside the rest of the menu. The expanded sidebar keeps the theme switch above the divider, with Account and Log out on separate rows below it. If the links exceed the available height, only the middle navigation scrolls.
+The expanded operator sidebar (`src/components/nav.tsx`) groups Overview and Discover under **Workspace**, Imports, Templates, and Sequences under **Outreach**, and Analysis under **Reports**. Collapsing the sidebar hides the headings and keeps the icons in the same order. Analysis expands in place below Reports. Its six links stay in one column, with **Opt-outs** directly below **Senders**. The expanded sidebar keeps the theme switch above the divider, with Account and Log out on separate rows below it. If the links exceed the available height, only the middle navigation scrolls.
 
 | Nav item | Route | What it is |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ The expanded operator sidebar (`src/components/nav.tsx`) groups Overview and Dis
 | Imports | `/imports` | CSV/XLSX upload, column mapping, template fields |
 | Templates | `/templates` | Plain-text, HTML, and JSON template editor with AI assistance |
 | Sequences | `/campaigns` | Sequence dashboard, creation wizard, and per-sequence detail |
-| Analysis | `/analysis` + 4 sub-pages | Reporting workspace: Summary, Engagement, Sequences, Reliability, Senders |
+| Analysis | `/analysis` + 5 sub-pages | Reporting workspace: Summary, Engagement, Sequences, Reliability, Senders, Opt-outs |
 
 Two more surfaces sit outside the primary nav:
 
@@ -554,7 +554,7 @@ All operator endpoints require an authenticated, eligible, unrestricted session;
 
 ### Analysis
 
-- `GET /api/analysis/[page]?from=YYYY-MM-DD&to=YYYY-MM-DD` — `page` is one of `overview`, `engagement`, `sequences`, `reliability`, `senders`. Returns a normalized page payload with `private, no-store` caching. Unknown pages return 404; unsupported ranges normalize to the last 7 days rather than erroring.
+- `GET /api/analysis/[page]?from=YYYY-MM-DD&to=YYYY-MM-DD` — `page` is one of `overview`, `engagement`, `sequences`, `reliability`, `senders`, `opt-outs`. Returns a normalized page payload with `private, no-store` caching. Unknown pages return 404; unsupported ranges normalize to the last 7 days rather than erroring.
 
 ### Discover and retained Finder APIs
 
@@ -640,7 +640,7 @@ OTP challenges are intentionally absent from the Prisma data model. Pending pass
 │   │   ├── (app)              # authenticated shell
 │   │   │   ├── account
 │   │   │   ├── admin
-│   │   │   ├── analysis       # page.tsx + engagement/sequences/reliability/senders
+│   │   │   ├── analysis       # page.tsx + engagement/sequences/reliability/senders/opt-outs
 │   │   │   ├── campaigns      # dashboard, new, [id]
 │   │   │   ├── finder         # legacy URL redirects to Discover
 │   │   │   ├── imports

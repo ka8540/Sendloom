@@ -2,10 +2,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+import { usePathname } from "next/navigation";
 import { AppNav } from "./nav";
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/analysis/engagement",
+  usePathname: vi.fn(() => "/analysis/engagement"),
   useRouter: () => ({})
 }));
 
@@ -24,9 +25,17 @@ describe("workspace sidebar groups", () => {
     expect(nav).not.toContain('Back to menu');
     const reports = Array.from(nav.matchAll(/href="(\/analysis[^"]*)"/g), match => match[1]);
     expect(reports).toEqual([
-      "/analysis", "/analysis/engagement", "/analysis/sequences", "/analysis/reliability", "/analysis/senders"
+      "/analysis", "/analysis/engagement", "/analysis/sequences", "/analysis/reliability", "/analysis/senders", "/analysis/opt-outs"
     ]);
     expect(nav).toMatch(/<a [^>]*aria-current="page"[^>]*>.*?Engagement<\/a>/);
+  });
+
+  it("opens Analysis and highlights only Opt-outs on a direct visit", () => {
+    vi.mocked(usePathname).mockReturnValueOnce("/analysis/opt-outs");
+    const markup = renderToStaticMarkup(createElement(AppNav));
+    expect(markup).toContain('aria-expanded="true"');
+    expect(markup.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(markup).toMatch(/<a [^>]*aria-current="page"[^>]*><span[^>]*><\/span>Opt-outs<\/a>/);
   });
 
   it("keeps collapsed navigation icon-only with a direct Analysis link", () => {
