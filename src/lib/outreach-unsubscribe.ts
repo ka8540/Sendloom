@@ -15,12 +15,31 @@ function key() {
     .update("sendloom/outreach-unsubscribe/v1").digest();
 }
 
+// These URLs are also generated in background jobs without a request host.
+// Prefer the branch alias so links keep working across preview redeployments.
+function unsubscribeOrigin() {
+  if (process.env.VERCEL_ENV === "preview") {
+    const host = process.env.VERCEL_BRANCH_URL || process.env.VERCEL_URL;
+    if (host) return new URL("https://" + host).origin;
+  }
+
+  const base = new URL(env.APP_BASE_URL);
+  if (base.hostname === "sendloom.net" || base.hostname === "www.sendloom.net") {
+    if (process.env.VERCEL_ENV === "preview") {
+      throw new Error("Set a preview origin for sequence unsubscribe links.");
+    }
+    // The apex returns 307. RFC 8058 requires a direct POST without redirects.
+    base.hostname = "www.sendloom.net";
+  }
+  return base.origin;
+}
+
 export function unsubscribeUrl(target: OptOutTarget) {
   const nonce = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key(), nonce);
   const body = Buffer.concat([cipher.update(JSON.stringify(target)), cipher.final()]);
   const token = Buffer.concat([nonce, cipher.getAuthTag(), body]).toString("base64url");
-  const url = new URL("/unsubscribe/u1_" + token, env.APP_BASE_URL);
+  const url = new URL("/unsubscribe/u1_" + token, unsubscribeOrigin());
   if (url.protocol !== "https:" && process.env.NODE_ENV === "production") {
     throw new Error("Production unsubscribe links require HTTPS.");
   }

@@ -309,6 +309,7 @@ describe("gmail provider", () => {
 });
 
 describe("Gmail threaded follow-ups", () => {
+  afterEach(() => vi.unstubAllEnvs());
   const args = {
     from: "sender@example.com", to: "person@example.com", subject: "Meeting next week",
     html: "<p>Following up</p>", sender: { fromEmail: "sender@example.com", oauthRefreshToken: "test" },
@@ -325,7 +326,15 @@ describe("Gmail threaded follow-ups", () => {
     refreshGoogleAccessTokenMock.mockResolvedValue({ access_token: "access", expires_in: 3600, token_type: "Bearer" });
   });
 
-  it.each(["INITIAL", "FOLLOW_UP"])("sends one matching footer and header pair for %s", async kind => {
+  it.each([
+    ["INITIAL", "production", "https://app.example.org"],
+    ["FOLLOW_UP", "production", "https://app.example.org"],
+    ["INITIAL", "preview", "https://sendloom-git-testing.vercel.app"],
+    ["FOLLOW_UP", "preview", "https://sendloom-git-testing.vercel.app"]
+  ])("sends one matching footer and header pair for %s in %s", async (kind, environment, origin) => {
+    vi.stubEnv("VERCEL_ENV", environment);
+    vi.stubEnv("VERCEL_BRANCH_URL", "sendloom-git-testing.vercel.app");
+    vi.stubEnv("VERCEL_URL", "sendloom-build.vercel.app");
     const reply = kind === "FOLLOW_UP" ? args.reply : undefined;
     if (reply) {
       vi.mocked(fetch).mockResolvedValueOnce(Response.json(original))
@@ -341,7 +350,7 @@ describe("Gmail threaded follow-ups", () => {
     const urls = [...headers.matchAll(/^List-Unsubscribe:\s*<([^>]+)>/gmi)];
     expect(urls).toHaveLength(1);
     const url = new URL(urls[0][1]);
-    expect(url.origin).toBe("https://app.example.org");
+    expect(url.origin).toBe(origin);
     expect(url.pathname).toMatch(/^\/unsubscribe\/u1_/);
     expect(readUnsubscribeToken(url.pathname.split("/").pop()!)).toEqual({ ...outreach, email: args.to, kind });
     expect(headers.match(/^List-Unsubscribe-Post: List-Unsubscribe=One-Click$/gmi)).toHaveLength(1);

@@ -234,7 +234,7 @@ See [DOCUMENTATION.md → Analysis workspace](./documentation/DOCUMENTATION.md#2
 
 ### Sequence unsubscribe rollout
 
-Apply `20261230140000_sequence_opt_outs` before deploying the app and worker. Verify the public HTTPS origin accepts unauthenticated POST requests to `/unsubscribe/[token]` without a redirect or deployment challenge. Opening a footer link only shows a confirmation. The mailbox one-click POST needs no further interaction. Verify DKIM coverage of both list headers on a delivered test message. See [delivery and release checks](./documentation/DOCUMENTATION.md#sequence-unsubscribe) before rollout, including review of the two customer notice summaries.
+Apply `20261230140000_sequence_opt_outs` before deploying the app and worker. Verify the public HTTPS origin accepts unauthenticated POST requests to `/unsubscribe/[token]` without a redirect or deployment challenge. For Vercel Preview, both the footer and one-click header use the branch URL or the deployment URL. Test with a new sequence to an inbox you control. Existing messages retain the original URL. Opening a footer link only shows a confirmation. The mailbox one-click POST needs no further interaction. Verify DKIM coverage of both list headers on a delivered test message. See [delivery and release checks](./documentation/DOCUMENTATION.md#sequence-unsubscribe) before rollout, including review of the two customer notice summaries.
 
 ### Imports — `/imports`
 
