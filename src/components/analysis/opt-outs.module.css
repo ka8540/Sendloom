@@ -84,7 +84,7 @@
 .search button[aria-expanded="true"] { color: var(--accent-strong); }
 .search svg { width: 1.125rem; height: 1.125rem; }
 .seg { padding: 4px; background: var(--surface-muted); border: 1px solid var(--line); border-radius: 12px; gap: 3px; }
-.seg button, .more {
+.seg button {
   background: transparent;
   border: 0;
   cursor: pointer;
@@ -95,8 +95,33 @@
   border-radius: 8px;
 }
 .seg button:hover { color: var(--text); background: var(--surface-hover); }
-.seg button[aria-pressed="true"], .more { color: var(--accent-strong); background: var(--accent-soft); }
-.more { margin-top: 1rem; }
+.seg button[aria-pressed="true"] { color: var(--accent-strong); background: var(--accent-soft); }
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .875rem;
+  margin-top: 1rem;
+  color: var(--text);
+  font-size: .9375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pager button {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface-muted);
+  color: var(--text);
+  cursor: pointer;
+}
+.pager button:enabled:hover { background: var(--accent-soft); color: var(--accent-strong); }
+.pager button:disabled { opacity: .4; cursor: default; }
+.pager svg { width: 1.125rem; height: 1.125rem; }
 .mobileScale { display: none; }
 .table { overflow-x: auto; }
 .table table { width: 100%; min-width: 570px; border-collapse: collapse; font-variant-numeric: tabular-nums; }

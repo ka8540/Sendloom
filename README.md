@@ -228,7 +228,7 @@ Six tabs share the same header, date range and CSV export.
 | Senders | `/analysis/senders` | How healthy is each connected Gmail sender? |
 | Opt-outs | `/analysis/opt-outs` | Which sequences and messages led to opt-outs, and how many queued follow-ups were skipped? |
 
-Only **7-day** and **30-day** presets are supported. Any other requested range — reversed, future, arbitrary custom, or longer than 30 days — normalizes back to the last 7 local calendar days. Every page compares against the immediately preceding equal-length period, and performance rankings require at least **20** confirmed sends. The opt-out breakdown includes all sequences with sends or recorded opt-outs in the selected period. Export produces a client-side CSV of the current page and range.
+Only **7-day** and **30-day** presets are supported. Any other requested range — reversed, future, arbitrary custom, or longer than 30 days — normalizes back to the last 7 local calendar days. Every page compares against the immediately preceding equal-length period, and performance rankings require at least **20** confirmed sends. The opt-out breakdown includes all sequences with sends or recorded opt-outs in the selected period. It shows five sequences per page. Search and Count/Rate sorting apply across all matching sequences before pagination. CSV exports include the full report for the selected range.
 
 See [DOCUMENTATION.md → Analysis workspace](./documentation/DOCUMENTATION.md#27-analysis-workspace) for per-page metric definitions.
 

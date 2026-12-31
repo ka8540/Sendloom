@@ -7,13 +7,40 @@ function sequence(name: string, sent: number, initial: number, followUp = 0) {
   return { id: name, name, sent, initial, followUp, unknown: 0, total: initial + followUp };
 }
 
-function render(sequences: ReturnType<typeof sequence>[], byRate: boolean, query = "") {
+function render(sequences: ReturnType<typeof sequence>[], byRate: boolean, query = "", page = 1) {
   return renderToStaticMarkup(createElement(SequenceBreakdown, {
-    data: { sequences, unknown: 0 }, byRate, query, expanded: false, onToggle: () => {}
+    data: { sequences, unknown: 0 }, byRate, query, page, onPageChange: () => {}
   }));
 }
 
 describe("Opt-outs by sequence", () => {
+  it("paginates 22 sequences in rank order with two rows on the last page", () => {
+    const rows = Array.from({ length: 22 }, (_, i) => sequence(`Team ${i}`, 100, i));
+    const pages = [1, 2, 3, 4, 5].map(page => render(rows, false, "", page));
+    const names = pages.map(html => Array.from(html.matchAll(/<th scope="row">([^<]+)<\/th>/g), m => m[1]));
+    expect(names.map(page => page.length)).toEqual([5, 5, 5, 5, 2]);
+    expect(names.flat()).toEqual(rows.map(row => row.name).reverse());
+    expect(pages[0]).toContain(">1/5</span>");
+    expect(pages[0]).toContain('aria-label="Previous page" disabled');
+    expect(pages[1]).not.toContain("disabled");
+    expect(pages[4]).toContain(">5/5</span>");
+    expect(pages[4]).toContain('aria-label="Next page" disabled');
+    expect(pages.join("")).not.toMatch(/Show all|Show fewer|>Page /);
+  });
+
+  it("filters and ranks all matches before paging, even when results shrink", () => {
+    const rows = Array.from({ length: 10 }, (_, i) => sequence(`Team ${i}`, 100 - i, 1));
+    rows.unshift(sequence("Other", 1, 1));
+    const last = render(rows, true, "team", 5);
+    expect(last).toContain(">2/2</span>");
+    expect(last).toMatch(/Team 4.*Team 0/);
+    expect(last).not.toMatch(/Other|Team 5/);
+    expect(last).toContain("width:1%");
+    expect(render(rows.slice(0, 5), false)).not.toContain("<nav");
+    expect(render(rows, false, "other")).not.toContain("<nav");
+    expect(render(rows, false, "missing")).toContain("No sequences match");
+  });
+
   it("changes the scale and highlighted metric even when both sorts agree", () => {
     const rows = [sequence("Test", 4, 1), sequence("Other", 8, 0)];
     const count = render(rows, false);

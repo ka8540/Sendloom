@@ -1,13 +1,14 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { ArrowDownRight, ArrowUpRight, Search, X } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { AnalysisOptOutsResponse } from "@/lib/analysis-types";
 import { AnalysisCard, AnalysisEmpty, analysisColors as colors, formatAnalysisNumber } from "./analysis-ui";
 import styles from "./opt-outs.module.css";
 
 type Props = { data: AnalysisOptOutsResponse };
+const SEQUENCES_PER_PAGE = 5;
 const axis = { stroke: "var(--muted)", fontSize: 12, tickLine: false, axisLine: false };
 const sources = [
   { field: "initial", label: "Initial email", color: colors.blue },
@@ -94,14 +95,14 @@ function SourceMix({ data }: Props) {
 
 function BySequence({ data }: Props) {
   const [byRate, setByRate] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [page, setPage] = useState(1);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const searchButton = useRef<HTMLButtonElement>(null);
 
   function closeSearch() {
     setQuery("");
-    setExpanded(false);
+    setPage(1);
     setSearchOpen(false);
     searchButton.current?.focus();
   }
@@ -126,7 +127,7 @@ function BySequence({ data }: Props) {
             value={query}
             onChange={event => {
               setQuery(event.target.value);
-              setExpanded(false);
+              setPage(1);
             }}
           />}
           <button type="button" ref={searchButton} aria-expanded={searchOpen}
@@ -137,11 +138,15 @@ function BySequence({ data }: Props) {
         </div>
         <div className={styles.seg}>
           {["Count", "Rate"].map((label, i) => <button type="button" key={label} aria-pressed={byRate === Boolean(i)}
-            onClick={() => setByRate(Boolean(i))}>{label}</button>)}
+            onClick={() => {
+              if (byRate !== Boolean(i)) {
+                setByRate(Boolean(i));
+                setPage(1);
+              }
+            }}>{label}</button>)}
         </div>
       </div>}>
-      <SequenceBreakdown data={data} byRate={byRate} query={query} expanded={expanded}
-        onToggle={() => setExpanded(!expanded)} />
+      <SequenceBreakdown data={data} byRate={byRate} query={query} page={page} onPageChange={setPage} />
     </AnalysisCard>
   );
 }
@@ -158,12 +163,12 @@ function rateScale(peak: number) {
   return Math.ceil(peak);
 }
 
-export function SequenceBreakdown({ data, byRate, query, expanded, onToggle }: {
+export function SequenceBreakdown({ data, byRate, query, page, onPageChange }: {
   data: Pick<AnalysisOptOutsResponse, "sequences" | "unknown">;
   byRate: boolean;
   query: string;
-  expanded: boolean;
-  onToggle: () => void;
+  page: number;
+  onPageChange: (page: number) => void;
 }) {
   const term = query.trim().toLowerCase();
   const rows = data.sequences.filter(row => row.name.toLowerCase().includes(term));
@@ -173,7 +178,12 @@ export function SequenceBreakdown({ data, byRate, query, expanded, onToggle }: {
 
   const metric = (row: Sequence) => byRate ? rate(row) ?? -1 : row.total;
   rows.sort((a, b) => metric(b) - metric(a));
-  // Keep the scale stable across searches. Opt-outs from older sends can exceed this period's sends.
+  const pageCount = Math.ceil(rows.length / SEQUENCES_PER_PAGE);
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * SEQUENCES_PER_PAGE;
+  const visibleRows = rows.slice(start, start + SEQUENCES_PER_PAGE);
+
+  // Keep the scale stable across searches and pages. Opt-outs from older sends can exceed this period's sends.
   const peak = data.sequences.reduce((max, row) => Math.max(max, metric(row)), 0);
   const scale = byRate ? rateScale(peak) : Math.max(peak, 1);
   const scaleLabel = `0–${scale * 100}%`;
@@ -192,7 +202,7 @@ export function SequenceBreakdown({ data, byRate, query, expanded, onToggle }: {
           <th aria-sort={byRate ? undefined : "descending"}>Opt-outs</th>
           <th aria-sort={byRate ? "descending" : undefined}>Rate</th>
         </tr></thead>
-        <tbody>{(expanded ? rows : rows.slice(0, 5)).map(r => {
+        <tbody>{visibleRows.map(r => {
           const ratio = rate(r);
           const denominator = byRate ? r.sent : 1;
           const breakdown = denominator ? sources.map(s =>
@@ -213,8 +223,19 @@ export function SequenceBreakdown({ data, byRate, query, expanded, onToggle }: {
         })}</tbody>
       </table>
     </div>
-    {rows.length > 5 ? <button className={styles.more} type="button" aria-expanded={expanded}
-      onClick={onToggle}>{expanded ? "Show fewer" : `Show all ${rows.length} sequences`}</button> : null}
+    {pageCount > 1 && (
+      <nav className={styles.pager} aria-label="Opt-out sequence pages">
+        <button type="button" aria-label="Previous page" disabled={currentPage === 1}
+          onClick={() => onPageChange(currentPage - 1)}>
+          <ChevronLeft aria-hidden="true" />
+        </button>
+        <span aria-live="polite" aria-atomic="true">{currentPage}/{pageCount}</span>
+        <button type="button" aria-label="Next page" disabled={currentPage === pageCount}
+          onClick={() => onPageChange(currentPage + 1)}>
+          <ChevronRight aria-hidden="true" />
+        </button>
+      </nav>
+    )}
   </>;
 }
 
