@@ -35,7 +35,7 @@ The UI is branded **Sendloom**. The npm package name in `package.json` is still 
 
 ## Current product surface
 
-The expanded operator sidebar (`src/components/nav.tsx`) groups Overview and Discover under **Workspace**, Imports, Templates, and Sequences under **Outreach**, and Analysis under **Reports**. Collapsing the sidebar hides the headings and keeps the icons in the same order. Analysis expands in place below Reports. Its five links stay in one column alongside the rest of the menu. The expanded sidebar keeps the theme switch above the divider, with Account and Log out on separate rows below it. If the links exceed the available height, only the middle navigation scrolls.
+The expanded operator sidebar (`src/components/nav.tsx`) groups Overview and Discover under **Workspace**, Imports, Templates, and Sequences under **Outreach**, and Analysis under **Reports**. Both sidebar widths use the six outline icons in `src/components/workspace-nav-icons.tsx`. Collapsing the sidebar hides the headings and keeps the icons in the same order. Analysis expands in place below Reports. Its six links stay in one column, with **Opt-outs** directly below **Senders**. The expanded sidebar keeps the theme switch above the divider, with Account and Log out on separate rows below it. If the links exceed the available height, only the middle navigation scrolls.
 
 | Nav item | Route | What it is |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ The expanded operator sidebar (`src/components/nav.tsx`) groups Overview and Dis
 | Imports | `/imports` | CSV/XLSX upload, column mapping, template fields |
 | Templates | `/templates` | Plain-text, HTML, and JSON template editor with AI assistance |
 | Sequences | `/campaigns` | Sequence dashboard, creation wizard, and per-sequence detail |
-| Analysis | `/analysis` + 4 sub-pages | Reporting workspace: Summary, Engagement, Sequences, Reliability, Senders |
+| Analysis | `/analysis` + 5 sub-pages | Reporting workspace: Summary, Engagement, Sequences, Reliability, Senders, Opt-outs |
 
 Two more surfaces sit outside the primary nav:
 
@@ -60,7 +60,7 @@ Non-admin users must complete the eligibility gate at `/verify-eligibility` (18+
 - **Sequences** — built from an import + mapping + template + Gmail sender + schedule, with optional attachments. Immediate, one-time, and recurring schedules. Validate, launch, pause, resume, relaunch, retry-failed, and delete. Track the initial email and optional follow-up side by side in the Sequences list.
 - **Gmail safety** — a rolling 24-hour per-sender send cap plus a per-minute per-sender pacing window. Both delay work; neither marks recipients as failed.
 - **Delivery health** — a shared classifier distinguishes a proven invalid address from an external rejection, temporary deferral, sender problem, internal error, or unconfirmed submission. Only address-specific evidence creates an invalid-address suppression; Gmail DSNs are checked automatically and on demand.
-- **Analysis** — five reporting pages over user-scoped stored data with 7-day and 30-day presets, prior-period comparisons, per-metric information tooltips, and per-page CSV export.
+- **Analysis** — six reporting tabs over user-scoped stored data with 7-day and 30-day presets, prior-period comparisons, per-metric information tooltips, and per-page CSV export.
 - **Discover** — Redis-accelerated, permanent-Postgres-first company + role + location discovery; Apify runs once only after durable knowledge is empty, while private allocations, optional pgvector role intelligence, and email-format inference remain tenant-scoped.
 - **Account and signup security** — email/password signup and account password set/change require a six-digit email OTP; successful password updates rotate the session. Connected-sender removal has server-enforced safety rules.
 - **Guided help** — active dashboard routes have a Help button with a page-specific coachmark tour, plus a "Report issue" dialog that files a privacy-preserving incident report. Each account has its own tour progress in the current browser. Replay the Overview walkthrough from **Help → Quick start**.
@@ -217,7 +217,7 @@ The list has a control bar — result count, debounced search, a Status dropdown
 
 ### Analysis — `/analysis`
 
-Five pages sharing one workspace shell (header, date-range control, Export button, tab bar):
+Six tabs share the same header, date range and CSV export.
 
 | Page | Route | Question it answers |
 | --- | --- | --- |
@@ -226,10 +226,15 @@ Five pages sharing one workspace shell (header, date-range control, Export butto
 | Sequences | `/analysis/sequences` | Which sequences and templates perform best? |
 | Reliability | `/analysis/reliability` | What failed, what is retryable, what is waiting? |
 | Senders | `/analysis/senders` | How healthy is each connected Gmail sender? |
+| Opt-outs | `/analysis/opt-outs` | Which sequences and messages led to opt-outs, and how many queued follow-ups were skipped? |
 
-Only **7-day** and **30-day** presets are supported. Any other requested range — reversed, future, arbitrary custom, or longer than 30 days — normalizes back to the last 7 UTC calendar days. Every page compares against the immediately preceding equal-length period, and rankings require at least **20** confirmed sends. Export produces a client-side CSV of the current page and range.
+Only **7-day** and **30-day** presets are supported. Any other requested range — reversed, future, arbitrary custom, or longer than 30 days — normalizes back to the last 7 local calendar days. Every page compares against the immediately preceding equal-length period, and performance rankings require at least **20** confirmed sends. The opt-out breakdown includes all sequences with sends or recorded opt-outs in the selected period. Export produces a client-side CSV of the current page and range.
 
 See [DOCUMENTATION.md → Analysis workspace](./documentation/DOCUMENTATION.md#27-analysis-workspace) for per-page metric definitions.
+
+### Sequence unsubscribe rollout
+
+Apply `20261230140000_sequence_opt_outs` before deploying the app and worker. Verify the public HTTPS origin accepts unauthenticated POST requests to `/unsubscribe/[token]` without a redirect or deployment challenge. For Vercel Preview, both the footer and one-click header use the branch URL or the deployment URL. Test with a new sequence to an inbox you control. Existing messages retain the original URL. Opening a footer link only shows a confirmation. The mailbox one-click POST needs no further interaction. Verify DKIM coverage of both list headers on a delivered test message. See [delivery and release checks](./documentation/DOCUMENTATION.md#sequence-unsubscribe) before rollout, including review of the two customer notice summaries.
 
 ### Imports — `/imports`
 
@@ -365,7 +370,7 @@ Old admin URLs remain as redirects: `/admin/restrictions` → `/admin/users?stat
 
 The public tour and FAQ distinguish connected Gmail and Google Workspace senders from CSV and XLSX uploads. Download a file first when working in Google Sheets or Drive. Each sequence run supports one optional follow-up in the original thread after 1 to 10 days. A scheduled start and a rolling Gmail quota do not set daily working hours.
 
-The initial email can signal an open through a tracking image. The signed click and unsubscribe routes exist, but the sequence sender does not automatically wrap ordinary links or insert an unsubscribe link. Honor opt-outs before sending again. Run `npm test -- src/app/public-claims.test.ts` to check the public examples and disclosures.
+The initial email can signal an open through a tracking image. Ordinary links are left alone. Initial sequence emails and threaded follow-ups include an **Unsubscribe** footer and the Gmail one-click headers. A confirmed opt-out skips queued follow-ups and blocks future outreach to that address across the workspace. Requests received by reply still need to be honored separately. Review aggregate results in **Analysis → Opt-outs** after Senders. Run `npm test -- src/app/public-claims.test.ts` to check the public examples and disclosures.
 
 The landing page’s Data section uses split-view previews to show CSV field mapping, Discover results, and contact review. The previews use sample data and never add contacts to a workspace.
 
@@ -501,6 +506,7 @@ Reply sync runs against connected Gmail senders on cron ticks and surfaces on se
 | `/analysis/sequences` | Analysis — Sequences |
 | `/analysis/reliability` | Analysis — Reliability |
 | `/analysis/senders` | Analysis — Senders |
+| `/analysis/opt-outs` | Analysis — Opt-outs |
 | `/account` | Profile, password, connected senders |
 | `/sequences`, `/sequences/new`, `/sequences/[id]` | Aliases for the `/campaigns` surfaces |
 | `/suppressions` | Redirects to `/workspace` (backend suppression APIs remain) |
@@ -548,7 +554,7 @@ All operator endpoints require an authenticated, eligible, unrestricted session;
 
 ### Analysis
 
-- `GET /api/analysis/[page]?from=YYYY-MM-DD&to=YYYY-MM-DD` — `page` is one of `overview`, `engagement`, `sequences`, `reliability`, `senders`. Returns a normalized page payload with `private, no-store` caching. Unknown pages return 404; unsupported ranges normalize to the last 7 days rather than erroring.
+- `GET /api/analysis/[page]?from=YYYY-MM-DD&to=YYYY-MM-DD` — `page` is one of `overview`, `engagement`, `sequences`, `reliability`, `senders`, `opt-outs`. Returns a normalized page payload with `private, no-store` caching. Unknown pages return 404; unsupported ranges normalize to the last 7 days rather than erroring.
 
 ### Discover and retained Finder APIs
 
@@ -634,7 +640,7 @@ OTP challenges are intentionally absent from the Prisma data model. Pending pass
 │   │   ├── (app)              # authenticated shell
 │   │   │   ├── account
 │   │   │   ├── admin
-│   │   │   ├── analysis       # page.tsx + engagement/sequences/reliability/senders
+│   │   │   ├── analysis       # page.tsx + engagement/sequences/reliability/senders/opt-outs
 │   │   │   ├── campaigns      # dashboard, new, [id]
 │   │   │   ├── finder         # legacy URL redirects to Discover
 │   │   │   ├── imports
@@ -698,8 +704,8 @@ Copy `.env.example` to `.env` and fill it in. Never commit real secrets.
 | `REDIS_URL` | Yes | OTP challenges, rate limits, pacing windows, reservations, BullMQ |
 | `SESSION_SECRET` | Yes | JWT signing for session cookies **only** |
 | `AUTH_OTP_SECRET` | For email signup/password changes | HMAC key for purpose-bound OTP digests and opaque email rate-limit keys; minimum 32 bytes and distinct from other secrets |
-| `TRACKING_SECRET` | Production | JWT signing for open/click/unsubscribe tokens. Must differ from `SESSION_SECRET` — tracking tokens travel in every email |
-| `APP_BASE_URL` | Yes | Base URL for redirects and tracking links |
+| `TRACKING_SECRET` | Production | Signs tracking tokens and derives the unsubscribe encryption key. Keep stable and distinct from `SESSION_SECRET` so existing links keep working |
+| `APP_BASE_URL` | Yes | Public origin for redirects, tracking and unsubscribe links. Use HTTPS in production |
 | `CRON_SECRET` | Production | Protects scheduled processor routes; legal, system-notice, and product-update processors fail closed without it |
 
 ### Authentication mail and Gmail safety

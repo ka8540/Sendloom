@@ -83,7 +83,7 @@ const termsSections = [
     title: "Recipient data and outreach rules",
     bullets: [
       "You must have a lawful basis for the contact lists you upload and use with Sendloom.",
-      "You must honor unsubscribe and opt-out requests, including those received by reply. Sendloom checks existing suppressions but does not automatically insert an unsubscribe link in sequence emails.",
+      "You must honor unsubscribe and opt-out requests, including those received by reply. Sendloom adds an unsubscribe link to initial sequence emails and follow-ups. A recipient who opts out is blocked from future outreach across the connected senders in your workspace.",
       "You must not use Sendloom to contact individuals known or believed to be minors.",
       "Sendloom may restrict or suspend accounts that violate these outreach rules."
     ]
@@ -243,7 +243,7 @@ const privacySections = [
     title: "Email activity and open signals",
     paragraphs: [
       "Sendloom records the status of each send. The initial email can include a small tracking image linked to the recipient and message. When the image loads, Sendloom can mark the message as opened. Email services may load images automatically or block them, so an open signal cannot confirm that someone read the message.",
-      "Sendloom does not automatically rewrite links in sequence emails to track clicks. It checks recorded suppressions before sending and does not automatically add an unsubscribe link."
+      "Sendloom does not automatically rewrite links in sequence emails to track clicks. Initial sequence emails and follow-ups include an unsubscribe link and one-click unsubscribe headers. When a recipient opts out, we store their email address, the time, and the originating sequence and message type when known. We use this information to prevent further outreach from that workspace and show aggregate opt-out statistics in Analysis."
     ]
   },
   {
@@ -497,12 +497,11 @@ export const LEGAL_POLICIES = {
     id: "terms",
     title: "Terms of Service",
     path: "/terms",
-    version: "2026-12-28",
-    releaseGroup: "2026-12-28-outreach-disclosures",
-    lastUpdated: "December 28, 2026",
+    version: "2026-12-30",
+    releaseGroup: "2026-12-30-sequence-opt-outs",
+    lastUpdated: "December 30, 2026",
     changeSummary: [
-      "Clarified how the optional follow-up works, what a send or open signal means, and how to handle opt-out requests.",
-      "Explained that you review suggested LinkedIn notes and send invitations yourself."
+      "Sequence emails and follow-ups now include an unsubscribe link. Please keep honoring opt-out requests you receive by reply."
     ],
     sections: termsSections
   },
@@ -510,12 +509,11 @@ export const LEGAL_POLICIES = {
     id: "privacy",
     title: "Privacy Policy",
     path: "/privacy",
-    version: "2026-12-28",
-    releaseGroup: "2026-12-28-outreach-disclosures",
-    lastUpdated: "December 28, 2026",
+    version: "2026-12-30",
+    releaseGroup: "2026-12-30-sequence-opt-outs",
+    lastUpdated: "December 30, 2026",
     changeSummary: [
-      "Explained which Gmail headers we check, how we identify replies and bounces, and what we store.",
-      "Described open tracking, site analytics, product update emails, and how we generate and reuse LinkedIn notes."
+      "We record the address, time, sequence and message type when someone unsubscribes so we can stop future outreach and report opt-outs."
     ],
     sections: privacySections
   },

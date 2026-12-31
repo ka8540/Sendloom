@@ -141,6 +141,7 @@ const sendWorker = new Worker(
     let submitting = false;
     let accepted = false;
     let submissionRecorded = false;
+    let lateSuppression: string | undefined;
     let attemptId: string | null = null;
 
     try {
@@ -232,6 +233,7 @@ const sendWorker = new Worker(
       submitting = true;
       attemptId = rfcMessageId;
       const response = await sendEmail({
+        outreach: { userId: scope.userId, campaignId: recipientJob.campaignRun.campaignId },
         rfcMessageId,
         onSubmissionStart: async () => {
           await startGmailSubmission({
@@ -244,6 +246,17 @@ const sendWorker = new Worker(
           });
           submissionRecorded = true;
           activeReservationId = null;
+          // Consent can change during OAuth, attachment loading or the quota handoff.
+          if (scope.userId) {
+            const block = await prisma.suppression.findUnique({
+              where: { userId_email: { userId: scope.userId, email: recipientJob.recipientEmail.trim().toLowerCase() } },
+              select: { reason: true }
+            });
+            if (block) {
+              lateSuppression = block.reason;
+              throw new Error("Recipient suppressed before Gmail submission.");
+            }
+          }
         },
         from: `${sender.name} <${sender.fromEmail}>`,
         to: recipientJob.recipientEmail,
@@ -279,6 +292,14 @@ const sendWorker = new Worker(
     } catch (caught) {
       if (accepted) throw caught;
       const error = !submitting ? new DeliveryStageError(caught instanceof Error ? caught.message : String(caught), "pre-send") : caught;
+      if (lateSuppression && attemptId) {
+        await settleGmailSubmission(attemptId, "EXCLUDED");
+        await markRecipientAttempt({
+          jobId, status: "SUPPRESSED", failureCode: "SUPPRESSED_RECIPIENT",
+          lastError: lateSuppression === "UNSUBSCRIBED" ? "Unsubscribed" : "On the suppression list"
+        });
+        return;
+      }
       if (submissionRecorded && attemptId) {
         await settleGmailSubmission(attemptId, gmailSubmissionFailureOutcome(error));
       }

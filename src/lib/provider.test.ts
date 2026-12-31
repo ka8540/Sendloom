@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/env", () => ({
   env: {
     MAIL_PROVIDER: "gmail",
+    TRACKING_SECRET: "test-only",
+    APP_BASE_URL: "https://app.example.org",
     GOOGLE_CLIENT_ID: "google-client-id",
     GOOGLE_CLIENT_SECRET: "google-client-secret"
   }
@@ -19,6 +21,7 @@ vi.mock("@/lib/google", () => ({
   refreshGoogleAccessToken: vi.fn()
 }));
 
+import { readUnsubscribeToken } from "./outreach-unsubscribe";
 import { listHtmlToText } from "@/lib/template-list-text";
 import { renderTemplateContent } from "@/lib/templates";
 import { refreshGoogleAccessToken } from "@/lib/google";
@@ -60,7 +63,9 @@ describe("gmail provider", () => {
     });
 
     const payload = JSON.parse(String(vi.mocked(global.fetch).mock.calls[0][1]?.body));
-    expect(Buffer.from(payload.raw, "base64url").toString("utf8")).toContain(source);
+    const mime = Buffer.from(payload.raw, "base64url").toString("utf8");
+    expect(mime).toContain(source);
+    expect(mime).not.toMatch(/List-Unsubscribe|\/unsubscribe\//i);
   });
 
   it("sends mail through the Gmail API with a base64url-encoded raw message", async () => {
@@ -304,6 +309,7 @@ describe("gmail provider", () => {
 });
 
 describe("Gmail threaded follow-ups", () => {
+  afterEach(() => vi.unstubAllEnvs());
   const args = {
     from: "sender@example.com", to: "person@example.com", subject: "Meeting next week",
     html: "<p>Following up</p>", sender: { fromEmail: "sender@example.com", oauthRefreshToken: "test" },
@@ -318,6 +324,41 @@ describe("Gmail threaded follow-ups", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     refreshGoogleAccessTokenMock.mockResolvedValue({ access_token: "access", expires_in: 3600, token_type: "Bearer" });
+  });
+
+  it.each([
+    ["INITIAL", "production", "https://app.example.org"],
+    ["FOLLOW_UP", "production", "https://app.example.org"],
+    ["INITIAL", "preview", "https://sendloom-git-testing.vercel.app"],
+    ["FOLLOW_UP", "preview", "https://sendloom-git-testing.vercel.app"]
+  ])("sends one matching footer and header pair for %s in %s", async (kind, environment, origin) => {
+    vi.stubEnv("VERCEL_ENV", environment);
+    vi.stubEnv("VERCEL_BRANCH_URL", "sendloom-git-testing.vercel.app");
+    vi.stubEnv("VERCEL_URL", "sendloom-build.vercel.app");
+    const reply = kind === "FOLLOW_UP" ? args.reply : undefined;
+    if (reply) {
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json(original))
+        .mockResolvedValueOnce(Response.json({ id: "thread", messages: [original] }));
+    }
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ id: "sent", threadId: "thread" }));
+    const outreach = { userId: "owner", campaignId: "sequence" };
+    await sendEmail({ ...args, reply, outreach, html: "<html><body>Hi</body></html>" });
+    const payload = JSON.parse(String(vi.mocked(fetch).mock.calls.at(-1)?.[1]?.body));
+    const mime = Buffer.from(payload.raw, "base64url").toString("utf8");
+    const [head, body] = mime.split("\r\n\r\n");
+    const headers = head.replace(/\r\n[ \t]+/g, " ");
+    const urls = [...headers.matchAll(/^List-Unsubscribe:\s*<([^>]+)>/gmi)];
+    expect(urls).toHaveLength(1);
+    const url = new URL(urls[0][1]);
+    expect(url.origin).toBe(origin);
+    expect(url.pathname).toMatch(/^\/unsubscribe\/u1_/);
+    expect(readUnsubscribeToken(url.pathname.split("/").pop()!)).toEqual({ ...outreach, email: args.to, kind });
+    expect(headers.match(/^List-Unsubscribe-Post: List-Unsubscribe=One-Click$/gmi)).toHaveLength(1);
+    expect(body.replace(/=\r\n/g, "").replace(/=3D/g, "=")).toContain('href="' + url.href + '">Unsubscribe</a></p></body>');
+    if (reply) {
+      expect(payload.threadId).toBe("thread");
+      expect(headers).toContain("In-Reply-To: <original@example.com>");
+    }
   });
 
   it("resolves a legacy original and sends one reply with matching subject and both RFC headers", async () => {

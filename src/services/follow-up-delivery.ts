@@ -86,6 +86,7 @@ async function dispatch(item: Delivery) {
     }
     const id = generateRfcMessageId(sender.fromEmail);
     const response = await sendEmail({
+      outreach: { userId, campaignId },
       sender, from: sender.fromEmail, to: job.email, subject: job.subject,
       html: automatic ? item.original.followUpHtml! : convertTemplateBody(body, "PLAIN_TEXT", "HTML"),
       reply: { messageId: job.originalMessageId, threadId: initial?.threadId },

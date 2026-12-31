@@ -182,4 +182,24 @@ export type AnalysisResponse =
   | AnalysisEngagementResponse
   | AnalysisSequencesResponse
   | AnalysisReliabilityResponse
-  | AnalysisSendersResponse;
+  | AnalysisSendersResponse
+  | AnalysisOptOutsResponse;
+
+export type AnalysisOptOutsResponse = AnalysisResponseBase & {
+  page: "opt-outs";
+  trends: { date: string; previousDate: string; label: string; current: number; previous: number }[];
+  total: number;
+  previous: number;
+  initial: number;
+  followUp: number;
+  unknown: number;
+  sequences: {
+    id: string;
+    name: string;
+    sent: number;
+    total: number;
+    initial: number;
+    followUp: number;
+    unknown: number;
+  }[];
+};

@@ -149,9 +149,9 @@ The 227 commits between the previous documentation baseline and the 2026-08-04 d
 
 | Area | What changed |
 | --- | --- |
-| Product navigation | Analysis added to the operator sidebar with a nested, expandable five-item submenu; Account added as a footer utility item below the theme control; Discover split into a list route and a detail route; a shared `WorkspacePageHeader` now provides the title/subtitle/actions block on list and dashboard pages. |
+| Product navigation | Analysis added to the operator sidebar with a nested, expandable six-item submenu; Account added as a footer utility item below the theme control; Discover split into a list route and a detail route; a shared `WorkspacePageHeader` now provides the title/subtitle/actions block on list and dashboard pages. |
 | Overview | `/workspace` was rebuilt around a compact page header, a four-cell operational summary strip, quick actions, a four-row recent-sequence preview with client-side search, a Gmail send-window card, and a derived recent-activity feed. The previous analytics-pulse and overview-summary modules were removed. Summary metrics now link into the Sequences dashboard with a preselected status filter. |
-| Analysis | New five-page reporting workspace (`/analysis`, `/analysis/engagement`, `/analysis/sequences`, `/analysis/reliability`, `/analysis/senders`) with a shared shell, 7/30-day presets, prior-period comparisons, per-metric information tooltips, Recharts visualizations, a `GET /api/analysis/[page]` aggregation endpoint, a client-side CSV export, and a six-step guided tour. |
+| Analysis | Six-tab reporting workspace (`/analysis`, `/analysis/engagement`, `/analysis/sequences`, `/analysis/reliability`, `/analysis/senders`, `/analysis/opt-outs`) with a shared shell, 7/30-day presets, prior-period comparisons, per-metric information tooltips, Recharts visualizations, a `GET /api/analysis/[page]` aggregation endpoint, a client-side CSV export, and a six-step guided tour. |
 | Sequences | `/campaigns` was rebuilt as a dashboard-only surface: four summary cards, a health panel, a control bar with search plus Status and Email-account dropdowns, 5-row pagination, and full URL state. `/campaigns/new` became a dedicated creation route. Sequence detail gained a **Check bounces** action and reworked delivery metrics. |
 | Account | `/account` provides profile details, email-verified password set/change (session-rotating only after OTP verification), and connected-sender management, backed by `GET /api/account`, the password start/verify/resend routes, and `DELETE /api/account/senders/[id]`. |
 | Imports | The imports route now hosts both a searchable library and an explicit, URL-identifiable Upload → Map fields → Review workflow, with a unified per-import editor and a custom import picker for template fields. |
@@ -275,13 +275,13 @@ Production notes:
 
 ### Analysis
 
-The reporting workspace lives at `/analysis` with four sibling routes. All five render the same client shell (`AnalysisWorkspace`) with a different `page` prop. Full detail is in [§27](#27-analysis-workspace).
+The reporting workspace lives at `/analysis` with five sibling routes. All six render the same client shell (`AnalysisWorkspace`) with a different `page` prop. Full detail is in [§27](#27-analysis-workspace).
 
 Important routes:
 
-- UI: `/analysis`, `/analysis/engagement`, `/analysis/sequences`, `/analysis/reliability`, `/analysis/senders`
+- UI: `/analysis`, `/analysis/engagement`, `/analysis/sequences`, `/analysis/reliability`, `/analysis/senders`, `/analysis/opt-outs`
 - API: `GET /api/analysis/[page]`
-- Data: `SendLedger`, `RecipientJob`, `CampaignRun`, `Campaign`, `Template`, `InboundReply`, `ProviderEvent`, `SenderProfile`, `AuditLog`
+- Data: `Suppression`, `FollowUpDelivery`, `SendLedger`, `RecipientJob`, `CampaignRun`, `Campaign`, `Template`, `InboundReply`, `ProviderEvent`, `SenderProfile`, `AuditLog`
 
 ### Account
 
@@ -553,7 +553,7 @@ Runtime shape:
 | `/verify-eligibility` | Eligibility confirmation | Signed-in user expected | Redirects unauthenticated users to login through API status check. |
 | `/track/open/[token]` | Open pixel | Public signed token | Invalid tokens still return a pixel without DB update. Advances only `SENT` recipients. |
 | `/track/click/[token]` | Click redirect | Public signed token | Redirect is constrained to same-origin URL. Advances only `SENT`/`OPENED` recipients. |
-| `/unsubscribe/[token]` | Legacy unsubscribe route | Public signed token | Adds suppression for the campaign owner if token is valid. |
+| `/unsubscribe/[token]` | Sequence opt-out | Public recipient token | GET asks for confirmation. POST records the opt-out. |
 
 ### Authenticated Operator Routes
 
@@ -573,6 +573,7 @@ Runtime shape:
 | `/analysis/sequences` | Analysis — Sequences | Verified user | Sequence and template comparison. |
 | `/analysis/reliability` | Analysis — Reliability | Verified user | Failure categories, run states, operational events, pacing, attention rules. |
 | `/analysis/senders` | Analysis — Senders | Verified user | Per-sender capacity, volume, reply rate, health, recent changes. |
+| `/analysis/opt-outs` | Analysis — Opt-outs | Verified user | Aggregate opt-outs and skipped follow-ups. |
 | `/account` | Account workspace | Verified user | Profile, password, connected senders; see [§28](#28-account-workspace-and-sender-management). |
 | `/sequences` | Alias to campaigns | Verified user | Server redirect that preserves query parameters. |
 | `/sequences/new` | Alias to campaign creation | Verified user | Re-exports `/campaigns/new`. |
@@ -644,7 +645,7 @@ All pages require admin authority. Old standalone routes redirect to their new w
 | `POST /api/campaigns/[id]/wait-for-slot` | Enter the execution waiting queue | Verified owner + `campaignLaunch` | Used when concurrency capacity is full. |
 | `POST /api/campaigns/[id]/sync-bounces` | Manual delivery-status check | Verified owner + CSRF | 6/min per user, `maxDuration` 60s. Returns counts only — never Gmail message content. 409 for non-Gmail or disconnected senders, 503 for a transient Gmail failure. Audit logged. |
 | `GET /api/campaigns/[id]/attachments/[attachmentIndex]` | Authenticated attachment download | Verified owner | Private/no-store, safe content disposition, inline only for image/audio/video, PDF, and plain text. |
-| `GET /api/analysis/[page]` | Aggregated Analysis payload | Verified user | `page` ∈ `overview`, `engagement`, `sequences`, `reliability`, `senders`; unknown values 404. `from`/`to` are UTC date keys; unsupported ranges normalize to the last 7 days rather than erroring. `Cache-Control: private, no-store`. Aggregation failure returns a generic 500. |
+| `GET /api/analysis/[page]` | Aggregated Analysis payload | Verified user | `page` ∈ `overview`, `engagement`, `sequences`, `reliability`, `senders`, `opt-outs`; unknown values 404. `from`/`to` are UTC date keys; unsupported ranges normalize to the last 7 days rather than erroring. `Cache-Control: private, no-store`. Aggregation failure returns a generic 500. |
 | `POST /api/senders/[id]/sync-bounces` | Per-sender delivery-status sync | Verified owner + CSRF | Bounded, incremental Gmail history read. |
 | `POST /api/incidents` | File an incident report | Verified user + CSRF | Used by the automatic error recovery flow and the manual Report issue dialog. Idempotency key per open. |
 | `POST /api/incidents/events` | Record incident lifecycle events | Verified user + CSRF | Supporting telemetry for the recovery flow. |
@@ -682,7 +683,8 @@ All pages require admin authority. Old standalone routes redirect to their new w
 | `POST /api/webhooks/resend` | Normalize Resend events | HMAC signature with `RESEND_WEBHOOK_SECRET` | Present even though current send path is Gmail-centered. |
 | `GET /track/open/[token]` | Open tracking pixel | Signed tracking token | Conditional write: advances `SENT` → `OPENED` only. Terminal outcomes are never resurrected. |
 | `GET /track/click/[token]` | Click tracking redirect | Signed tracking token | Conditional write: advances `SENT`/`OPENED` → `CLICKED` only; same-origin redirect. The redirect still happens even when the status is not advanced. |
-| `GET /unsubscribe/[token]` | Unsubscribe/suppress | Signed tracking token | Adds `UNSUBSCRIBED` suppression. |
+| `GET /unsubscribe/[token]` | Confirm opt-out | Recipient token | No changes on GET or HEAD. |
+| `POST /unsubscribe/[token]` | Unsubscribe | Recipient token and form body | Records workspace suppression and skips pending follow-ups. |
 
 ## 9. Data Model Documentation
 
@@ -841,10 +843,19 @@ Click tracking:
 - `/track/click/[token]` verifies the signed token and updates status to `CLICKED`.
 - Redirect destinations must resolve to the same origin as `APP_BASE_URL`, preventing open redirects.
 
-Unsubscribe:
+### Sequence unsubscribe
 
-- `/unsubscribe/[token]` verifies a token and upserts an `UNSUBSCRIBED` suppression for the campaign owner.
-- The operator-facing suppression page is hidden, but backend suppression still affects validation and recipient job creation.
+Initial sequence emails from both send workers and threaded follow-ups use the same final MIME composer. It adds a visible footer after personalization, outside ordinary link tracking. Saved templates, the self-test route and account notices are unchanged.
+
+- `List-Unsubscribe: <https://your-host/unsubscribe/u1_…>` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` point to the same recipient action as the footer.
+- A GET opens a confirmation form to protect against link scanners. The form and browser receipt use a static Sendloom illustration and logo from the same origin with no referrer. Mailbox one-click requests still receive a plain-text response. A POST accepts `confirm=unsubscribe` or the mailbox payload `List-Unsubscribe=One-Click` as URL-encoded or multipart form data. No cookie, account, redirect or JavaScript is required. Malformed tokens and invalid forms return 400.
+- The encrypted, authenticated token binds the workspace, normalized address, sequence and message kind. Treat the URL as a bearer secret. Anyone holding a forwarded copy can opt out the original address. Keep tokens out of logs. The link survives sequence deletion while the workspace and key exist. Unexpired legacy links must match their recipient job and use the Unknown source.
+- The first confirmed request records the time and attribution on the unique workspace suppression. The same transaction marks matching pending follow-ups across all connected senders as skipped. Retries preserve attribution. New sequences, retries and follow-ups check suppressions before sending. Mail already submitted to Gmail cannot be recalled. No other workspace is affected.
+- Apply `20261230140000_sequence_opt_outs` before updating web and worker processes. Existing suppressions stay in force without fabricated timestamps. Keep `TRACKING_SECRET` stable. Set `APP_BASE_URL` to the canonical HTTPS origin with directly reachable POSTs. No new cron is required.
+- In Vercel Preview, the composer uses `VERCEL_BRANCH_URL` first and `VERCEL_URL` second. If neither is exposed, use a dedicated HTTPS preview `APP_BASE_URL`. A preview cannot fall back to the Sendloom production domain. External workers must use the same preview configuration and database. In production, Sendloom's apex URL is normalized to `https://www.sendloom.net` for unsubscribe links to avoid a 307 redirect. Other configured hosts are preserved.
+- Test with a fresh sequence sent to a controlled address. Check that both the footer and the list header use the same preview URL. Confirming the form or posting the mailbox request creates a real suppression in the connected database. Never paste a recipient token into a PR or support ticket.
+- Before rollout, confirm the footer and both headers in a controlled delivered message, then inspect the DKIM signature's signed header list for both header names. Gmail controls signing and presentation. See [Google sender guidelines](https://support.google.com/a/answer/81126) and [RFC 8058](https://www.rfc-editor.org/rfc/rfc8058). Header generation alone cannot ensure a mailbox button or Google approval.
+- Review the Terms and Privacy summaries in `src/lib/legal-policies.ts` before merge. The existing production legal notice processor groups both under `2026-12-30-sequence-opt-outs` for one notice per eligible account when enabled. Anti-Abuse stays on its previous release. Honor opt-out requests received outside the link separately.
 
 ### Error Classification And Diagnostics
 
@@ -1304,7 +1315,7 @@ Operator nav:
 - Imports (`/imports`)
 - Templates (`/templates`)
 - Sequences (`/campaigns`)
-- Analysis (`/analysis`) — expandable to Summary, Engagement, Sequences, Reliability, Senders
+- Analysis (`/analysis`) — expandable to Summary, Engagement, Sequences, Reliability, Senders, Opt-outs
 
 Sidebar footer (non-admin): theme control, **Account** (`/account`), logout.
 
@@ -1544,7 +1555,7 @@ Grounded future work that is not currently claimed as done:
 
 - Add a stronger audit-log export and retention UI for admins.
 - Re-introduce a polished suppression/unsubscribe management workspace if compliance workflows need an operator-facing surface.
-- Extend Analysis beyond the 7/30-day presets (custom ranges, longer periods) and add recipient-domain performance, which the current five pages do not cover.
+- Extend Analysis beyond the 7/30-day presets (custom ranges, longer periods) and add recipient-domain performance, which the current six tabs do not cover.
 - Add a server-side Analysis export so exports are not limited to the payload already rendered in the browser.
 - Add sender reputation guidance and pre-launch capacity recommendations based on historical Gmail throttling.
 - Add better retry controls, including retry-by-failure-category and retry preview before action.
@@ -2984,7 +2995,7 @@ sequenceDiagram
 
 ## 27. Analysis Workspace
 
-Analysis is the reporting surface: five pages over the user's own stored outreach data, answering "what happened, and is it getting better or worse?". It is read-only. It never sends, retries, pauses, or modifies anything.
+Analysis is the reporting surface: six tabs over the user's own stored outreach data, answering "what happened, and is it getting better or worse?". It is read-only. It never sends, retries, pauses, or modifies anything.
 
 ### 27.1 Routes and shared shell
 
@@ -2995,11 +3006,12 @@ Analysis is the reporting surface: five pages over the user's own stored outreac
 | Sequences | `/analysis/sequences` | `sequences` | Compare sequence and template performance. |
 | Reliability | `/analysis/reliability` | `reliability` | Understand failures, pauses, and sending health. |
 | Senders | `/analysis/senders` | `senders` | Compare connected Gmail senders and capacity. |
+| Opt-outs | `/analysis/opt-outs` | `opt-outs` | See when people opt out and which emails were skipped. |
 
 Each route is a thin server component that calls `requireUser()` and renders `<AnalysisWorkspace page="…" />`. Everything else lives in the shared client shell (`src/components/analysis/analysis-workspace.tsx`):
 
 - **Header** — "Analysis", the page subtitle, the date-range control, and the Export button. Carries `data-tour="analysis-header"`.
-- **Tab bar** — the five pages as links that preserve the current `from`/`to` in the query string. The active tab is marked `aria-current="page"` and tracked by an animated underline; each tab carries a stable `data-tour="analysis-tab-*"` attribute for the guided tour. The underline is driven by two near-critically-damped springs whose position and velocity live at module scope, because the five routes are separate pages and the workspace remounts on every tab switch. Under `prefers-reduced-motion: reduce` the underline snaps instead of animating.
+- **Tab bar** — the six tabs as links that preserve the current `from`/`to` in the query string. The active tab is marked `aria-current="page"` and tracked by an animated underline; each tab carries a stable `data-tour="analysis-tab-*"` attribute for the guided tour. The underline is driven by two near-critically-damped springs whose position and velocity live at module scope, because the six routes are separate pages and the workspace remounts on every tab switch. Under `prefers-reduced-motion: reduce` the underline snaps instead of animating.
 - **Metric strip** — the page's headline metrics, each with an icon, value, detail line, an information tooltip, and (where meaningful) a prior-period comparison.
 - **Visuals** — the page-specific chart grid.
 - **Footer note** — an information tooltip about freshness plus the standing caveat that analytics are calculated in UTC and may not reflect real-time data.
@@ -3016,7 +3028,7 @@ flowchart LR
     F --> R["Route handler: requireApiUser + page validation"]
     R --> S["getAnalysisPageData (src/services/analysis.ts)"]
     S --> P["Prisma"]
-    P --> PG["PostgreSQL: GmailSubmission, SendLedger, RecipientJob, CampaignRun, Campaign, Template, InboundReply, ProviderEvent, SenderProfile, AuditLog"]
+    P --> PG["PostgreSQL: Suppression, FollowUpDelivery, GmailSubmission, SendLedger, RecipientJob, CampaignRun, Campaign, Template, InboundReply, ProviderEvent, SenderProfile, AuditLog"]
     S --> Pay["Normalized page payload"]
     Pay --> W
     W --> C["Recharts visuals + metric strip"]
@@ -3068,7 +3080,7 @@ The picker is a `role="menu"` with `menuitemradio` options: Escape closes and re
 
 ### 27.4 Metric definitions
 
-These definitions apply across all five pages.
+These definitions apply across all six tabs.
 
 | Term | Precise meaning |
 | --- | --- |
@@ -3158,6 +3170,15 @@ Answers: how is each connected Gmail sender doing?
 
 Credentials are never returned to this page. Capacity is read per sender through the same rolling-window helper the send path uses; a capacity read failure is logged server-side and the sender simply reports zero limit rather than failing the page.
 
+### Opt-outs after Senders
+
+The last tab in Analysis combines daily totals against the preceding equal period with a source donut and a sequence breakdown. The Opt-outs link appears directly below Senders in the Analysis submenu. There is no separate recipient directory. The authenticated `GET /api/analysis/opt-outs` response and CSV contain aggregate counts only.
+
+- Opt-outs count first recorded requests per workspace address in the local 7- or 30-day range. Initial, follow-up and unknown attribution refer to the link used.
+- The rate divides requests recorded in the period by confirmed sequence sends in that period, including replies sent as follow-ups. Requests from older emails can push the ratio above 100%. No sends yields a dash. The denominator excludes tests and ledger rows without a provider message ID.
+- Follow-ups skipped counts retained delivery rows marked `SKIPPED` for `UNSUBSCRIBED` during the selected period. It excludes other skip reasons and future sends that were never queued.
+- The table includes small sequences, ranks by count or rate and initially shows five rows. Use the magnifying glass beside Count and Rate to search all sequence names in the selected period, including rows outside the top five. Press Escape or the close icon to clear the search. The charts and CSV still cover the entire period. Count scales bars to the highest count. Rate ranks by opt-outs divided by sends and shows each source’s contribution on a labeled scale. The scale runs from zero to 1%, 10%, or 100% depending on the highest rate and extends in 100-point increments above 100%. Sequences without sends rank last in Rate and show a dash. Search keeps the scale fixed. Removed sequences retain their attribution under “Deleted sequence”.
+
 ### 27.10 Export
 
 Export is a client-side CSV built by `buildAnalysisCsv` (`src/lib/analysis-export.ts`) from the payload already on screen. There is no server export endpoint.
@@ -3174,6 +3195,7 @@ Export is a client-side CSV built by `buildAnalysisCsv` (`src/lib/analysis-expor
   | Sequences | Sequence, Sent, Replies, Reply rate, Status |
   | Reliability | Failure / outcome category, Count, Share |
   | Senders | Sender, Sent, Opened, Replied, Reply rate, 24h used, 24h limit, Health |
+  | Opt-outs | Daily counts and prior dates, then sequence totals, message type counts, sends and rate |
 
 - Values containing a comma, quote, or newline are quoted and internal quotes doubled.
 - With no data the file still contains the header and metric blocks; the page block is simply empty.
@@ -3455,7 +3477,7 @@ Pacing waits and safety pauses delay work; they never mark a recipient failed. O
 
 **Active state** is matched from the current pathname: exact match or a `/<href>/` prefix, except for admin Overview, which is exact-only so it does not light up on every admin sub-page. The active row is drawn with a left accent bar and a coloured icon and label on a transparent row background — the solid-fill treatment and the wider layout variant were both evaluated and reverted.
 
-**Analysis navigation** is nested. When the sidebar is expanded, Analysis renders as a `button` with `aria-expanded` and `aria-controls` pointing at a submenu containing Summary, Engagement, Sequences, Reliability, and Senders. The submenu opens automatically when the route is under `/analysis` and follows the route on navigation, but a manual toggle is respected while the user stays on the same path. Child links match exactly, so only the visible page is marked `aria-current="page"`. When the sidebar is collapsed the submenu is not rendered; Analysis becomes a plain link to `/analysis` with a `title` tooltip, as every other collapsed item does.
+**Analysis navigation** is nested. When the sidebar is expanded, Analysis renders as a `button` with `aria-expanded` and `aria-controls` pointing at a submenu containing Summary, Engagement, Sequences, Reliability, Senders, and Opt-outs. The sidebar and tabs share their labels, order and routes through `src/components/analysis/analysis-navigation.ts`. The submenu opens automatically when the route is under `/analysis` and follows the route on navigation, but a manual toggle is respected while the user stays on the same path. Child links match exactly, so only the visible page is marked `aria-current="page"`. When the sidebar is collapsed the submenu is not rendered; Analysis becomes a plain link to `/analysis` with a `title` tooltip, as every other collapsed item does.
 
 **Account** is deliberately outside the product nav. It is passed to `SessionControls` as a utility item and appears in the footer below the theme control and above logout, for non-admin users only.
 

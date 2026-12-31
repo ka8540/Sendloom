@@ -1,5 +1,6 @@
 import MailComposer from "nodemailer/lib/mail-composer";
 
+import { unsubscribeUrl, withUnsubscribeFooter } from "@/lib/outreach-unsubscribe";
 import { verifyReplyThread } from "@/lib/gmail";
 import { env } from "@/lib/env";
 import type { FailureCode } from "@/lib/failures";
@@ -54,6 +55,7 @@ type SendArgs = {
   sender: SenderAuth;
   attachments?: EmailAttachment[];
   rfcMessageId?: string;
+  outreach?: { userId: string | null | undefined; campaignId: string };
   reply?: { messageId: string; threadId?: string | null };
   /** Called after all local preparation, immediately before the Gmail POST. */
   onSubmissionStart?: () => Promise<void>;
@@ -149,11 +151,23 @@ async function buildRawGmailMessage(args: SendArgs, rfcMessageId: string, parent
     ? await Promise.all(args.attachments.map(getAttachmentPayload))
     : undefined;
 
+  if (args.outreach && !args.outreach.userId) throw new Error("Missing sequence owner.");
+  const url = args.outreach?.userId ? unsubscribeUrl({
+    userId: args.outreach.userId,
+    campaignId: args.outreach.campaignId,
+    email: args.to.trim().toLowerCase(),
+    kind: args.reply ? "FOLLOW_UP" : "INITIAL"
+  }) : null;
+
   const composer = new MailComposer({
     from: args.from,
     to: args.to,
     subject: args.subject,
-    html: args.html,
+    html: url ? withUnsubscribeFooter(args.html, url) : args.html,
+    headers: url ? {
+      "List-Unsubscribe": `<${url}>`,
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+    } : undefined,
     messageId: rfcMessageId,
     ...(parent ? { inReplyTo: parent, references: [parent] } : {}),
     attachments

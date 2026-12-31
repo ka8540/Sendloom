@@ -72,6 +72,8 @@ import {
 } from "@/components/analysis/analysis-charts";
 import { AnalysisInfo, formatAnalysisNumber } from "@/components/analysis/analysis-ui";
 
+import { analysisNavigation } from "./analysis-navigation";
+import { OptOutVisuals } from "./opt-out-visuals";
 import styles from "./analysis.module.css";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -82,21 +84,14 @@ const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : us
 // from where it was instead of restarting on each navigation.
 const underlineMotion = { x: 0, w: 0, vx: 0, vw: 0, initialized: false };
 
-const PAGE_META: Record<AnalysisPage, { label: string; subtitle: string; href: Route }> = {
-  overview: { label: "Summary", subtitle: "A quick view of outreach performance.", href: "/analysis" as Route },
-  engagement: { label: "Engagement", subtitle: "Track engagement across your outreach.", href: "/analysis/engagement" as Route },
-  sequences: { label: "Sequences", subtitle: "Compare sequence and template performance.", href: "/analysis/sequences" as Route },
-  reliability: { label: "Reliability", subtitle: "Understand failures, pauses, and sending health.", href: "/analysis/reliability" as Route },
-  senders: { label: "Senders", subtitle: "Compare connected Gmail senders and capacity.", href: "/analysis/senders" as Route }
-};
-
 // Stable help-tour targets for the Analysis guide: one per tab, keyed by page.
 const TAB_TOUR_TARGETS: Record<AnalysisPage, string> = {
   overview: "analysis-tab-summary",
   engagement: "analysis-tab-engagement",
   sequences: "analysis-tab-sequences",
   reliability: "analysis-tab-reliability",
-  senders: "analysis-tab-senders"
+  senders: "analysis-tab-senders",
+  "opt-outs": "analysis-tab-opt-outs"
 };
 
 const METRIC_ICONS: Record<AnalysisMetric["icon"], ComponentType<{ "aria-hidden"?: boolean }>> = {
@@ -728,14 +723,14 @@ export function AnalysisWorkspace({ page }: { page: AnalysisPage }) {
           ? <ReliabilityVisuals data={data} />
           : data?.page === "senders"
             ? <SendersVisuals data={data} />
-            : null;
+            : data?.page === "opt-outs" ? <OptOutVisuals data={data} /> : null;
 
   return (
     <div className={styles.workspace} aria-busy={loading}>
       <header className={styles.pageHeader} data-tour="analysis-header">
         <div>
           <h1>Analysis</h1>
-          <p>{PAGE_META[page].subtitle}</p>
+          <p>{analysisNavigation[page].subtitle}</p>
         </div>
         <div className={styles.headerControls}>
           <DateRangeControl
@@ -758,7 +753,7 @@ export function AnalysisWorkspace({ page }: { page: AnalysisPage }) {
       </header>
 
       <nav className={styles.tabs} aria-label="Analysis pages" ref={tabsRef}>
-        {Object.entries(PAGE_META).map(([key, item]) => (
+        {Object.entries(analysisNavigation).map(([key, item]) => (
           <Link
             key={key}
             href={range ? { pathname: item.href, query: { from: range.from, to: range.to } } : item.href}

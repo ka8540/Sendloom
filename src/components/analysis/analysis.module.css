@@ -277,8 +277,8 @@ button.controlButton:disabled {
 .tabs {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(5, minmax(7rem, 1fr));
-  width: min(100%, 760px);
+  grid-template-columns: repeat(6, minmax(7rem, 1fr));
+  width: min(100%, 908px);
   min-height: 3.15rem;
   padding: 0 0.65rem;
   border: 1px solid transparent;
@@ -1926,7 +1926,7 @@ button.controlButton:disabled {
   .workspace { gap: 1rem; }
   .pageHeader { align-items: flex-start; }
   .headerControls { width: 100%; justify-content: flex-start; margin-left: 0; }
-  .tabs { width: 100%; grid-template-columns: repeat(5, minmax(7.5rem, 1fr)); }
+  .tabs { width: 100%; grid-template-columns: repeat(6, minmax(7.5rem, 1fr)); }
   .loadingCharts,
   .loadingChartsSmall { grid-template-columns: 1fr; }
 }

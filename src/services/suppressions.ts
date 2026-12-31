@@ -50,13 +50,12 @@ export async function deleteSuppression(userId: string, suppressionId: string) {
     return null;
   }
 
-  await prisma.suppression.delete({
-    where: {
-      id: suppression.id
-    }
+  // A manual unblock must never override a recipient's own opt-out,
+  // even if it arrived after the lookup above.
+  const removed = await prisma.suppression.deleteMany({
+    where: { id: suppression.id, userId, optedOutAt: null, reason: { not: "UNSUBSCRIBED" } }
   });
-
-  return suppression;
+  return removed.count ? suppression : null;
 }
 
 /**
@@ -123,4 +122,38 @@ export async function getSuppressedEmailSet(userId: string) {
     select: { email: true }
   });
   return new Set(suppressions.map((entry) => entry.email));
+}
+
+/** One opt-out covers every connected sender owned by this workspace. */
+export async function recordOutreachOptOut(target: {
+  userId: string;
+  email: string;
+  campaignId: string;
+  kind: "INITIAL" | "FOLLOW_UP" | null;
+}) {
+  const { userId, campaignId, kind } = target;
+  const email = normalizeSuppressionEmail(target.email);
+  return prisma.$transaction(async (tx) => {
+    const owner = await tx.user.findFirst({ where: { id: userId, deletedAt: null }, select: { id: true } });
+    if (!owner) return false;
+
+    // Unique (userId,email) plus conditional attribution keeps the first click
+    // even when a client retries its POST or two different links race.
+    await tx.suppression.createMany({
+      data: [{ userId, email, reason: "UNSUBSCRIBED", source: "unsubscribe-link" }],
+      skipDuplicates: true
+    });
+    await tx.suppression.updateMany({
+      where: { userId, email, optedOutAt: null },
+      data: {
+        reason: "UNSUBSCRIBED", source: "unsubscribe-link",
+        optedOutAt: new Date(), optOutCampaignId: campaignId, optOutKind: kind
+      }
+    });
+    await tx.followUpDelivery.updateMany({
+      where: { followUp: { userId }, email: { equals: email, mode: "insensitive" }, status: "PENDING" },
+      data: { status: "SKIPPED", reason: "UNSUBSCRIBED" }
+    });
+    return true;
+  });
 }

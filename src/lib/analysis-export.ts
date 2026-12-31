@@ -9,7 +9,7 @@ export function buildAnalysisCsv(data: AnalysisResponse) {
     ["Metric", "Value", "Detail"]
   ];
   for (const item of data.metrics) {
-    rows.push([item.label, item.format === "percent" ? `${item.value.toFixed(1)}%` : item.value, item.detail]);
+    rows.push([item.label, data.page === "opt-outs" && item.unavailable ? "—" : item.format === "percent" ? `${item.value.toFixed(1)}%` : item.value, item.detail]);
   }
   rows.push([]);
 
@@ -33,6 +33,15 @@ export function buildAnalysisCsv(data: AnalysisResponse) {
   } else if (data.page === "reliability") {
     rows.push(["Failure / outcome category", "Count", "Share"]);
     for (const item of data.failureReasons) rows.push([item.name, item.value, `${item.percent}%`]);
+  } else if (data.page === "opt-outs") {
+    rows.push(["Date", "Opt-outs", "Previous date", "Previous opt-outs"]);
+    for (const point of data.trends) rows.push([point.date, point.current, point.previousDate, point.previous]);
+    rows.push([], ["Sequence", "Sent", "Opt-outs", "Initial", "Follow-up", "Unknown", "Rate"]);
+    for (const row of data.sequences) {
+      const name = /^[=+@\-\t\r]/.test(row.name) ? "'" + row.name : row.name;
+      rows.push([name, row.sent, row.total, row.initial, row.followUp, row.unknown,
+        row.sent ? `${(100 * row.total / row.sent).toFixed(2)}%` : "—"]);
+    }
   } else if (data.page === "senders") {
     rows.push(["Sender", "Sent", "Opened", "Replied", "Reply rate", "24h used", "24h limit", "Health"]);
     for (const sender of data.senders) {

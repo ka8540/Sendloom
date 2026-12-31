@@ -735,6 +735,10 @@ model Suppression {
   reason               SuppressionReason
   source               String
   notes                String?
+  // First explicit opt-out per workspace and address, independent of later bounce diagnostics.
+  optedOutAt           DateTime?
+  optOutCampaignId     String?
+  optOutKind           String?
   // Delivery-failure detail (set only for confirmed bounce suppressions).
   // enhancedStatusCode is the SMTP enhanced code (e.g. "5.1.1"), failureCategory
   // a safe classifier category — never a raw DSN body or provider payload.
@@ -750,6 +754,7 @@ model Suppression {
 
   @@unique([userId, email])
   @@index([userId])
+  @@index([userId, optedOutAt])
 }
 
 model RateLimitWindow {

@@ -16,7 +16,7 @@ export const ANALYSIS_DEFAULT_DAYS: AnalysisPresetDays = 7;
 export const ANALYSIS_MAX_RANGE_DAYS = 30;
 export const ANALYSIS_MIN_RANKING_SENDS = 20;
 
-export const analysisPages = ["overview", "engagement", "sequences", "reliability", "senders"] as const;
+export const analysisPages = ["overview", "engagement", "sequences", "reliability", "senders", "opt-outs"] as const;
 export type AnalysisPage = (typeof analysisPages)[number];
 
 export type AnalysisRange = {

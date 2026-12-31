@@ -99,6 +99,7 @@ describe("follow-up delivery worker", () => {
     m.list.mockResolvedValue([{ ...automatic, original: { followUpHtml: "<p>Hi Alex</p>" } }]);
     await processDueFollowUps();
     expect(m.send.mock.calls[0][0]).toMatchObject({
+      outreach: { userId: "owner", campaignId: "sequence" },
       html: "<p>Hi Alex</p>", subject: "Hello", reply: { messageId: "first", threadId: "thread" }
     });
     m.list.mockResolvedValue([{ ...automatic, original: { followUpHtml: null } }]);

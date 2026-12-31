@@ -23,7 +23,7 @@ it("shows the single follow-up and does not advertise unsupported sending contro
 it("explains what users must do themselves and what engagement signals mean", () => {
   const faq = publicText(FaqPage);
   expect(faq).toContain("download a CSV or XLSX copy first");
-  expect(faq).toContain("does not automatically add an unsubscribe link");
+  expect(faq).toContain("adds an unsubscribe link to sequence emails and follow-ups");
   expect(faq).toContain("does not automatically track clicks");
   expect(faq).toContain("Sequences list for reply counts");
 });

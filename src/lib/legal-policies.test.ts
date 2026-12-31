@@ -19,23 +19,24 @@ describe("legal policy registry", () => {
 
   it("releases the changed policies together with new content fingerprints", () => {
     const previousReleaseHashes = {
-      terms: "4872d0ea671e71f9aeeaeaae848e9fc9808822e4b217b64bede6c9eda4a44a7d",
-      privacy: "dd11ca1e935364ab4c9150f8c35c3f5f63df59845cc52cae650409a10003562f",
-      abuse: "a177069f1a5ced41b914a69315b6ad63e28af758e098f1738a97bc129b5015fe"
+      terms: "da3d9b9bbb0d438bfb55176b1552af4de103e482badcad83948f9898112f73bc",
+      privacy: "cacd84202c65d37e30907104ca4a752dc667c2838caa1aaa770d885f72fecefc",
+      abuse: "6932c162ebb16dd0d1baf8606d36f95abeeaa5f5e2ed11f0cf7b50d34b00beaa"
     } as const;
 
     expect(validateLegalPolicyRegistry()).toEqual([]);
     expect(new Set(LEGAL_POLICY_LIST.map((policy) => policy.releaseGroup))).toEqual(
-      new Set(["2026-12-28-outreach-disclosures"])
+      new Set(["2026-12-30-sequence-opt-outs", "2026-12-28-outreach-disclosures"])
     );
     for (const policy of LEGAL_POLICY_LIST) {
-      expect(policy.version).toBe("2026-12-28");
-      expect(policy.releaseGroup).toBe("2026-12-28-outreach-disclosures");
-      expect(policy.lastUpdated).toBe("December 28, 2026");
+      const unchanged = policy.id === "abuse";
+      expect(policy.version).toBe(unchanged ? "2026-12-28" : "2026-12-30");
+      expect(policy.releaseGroup).toBe(unchanged ? "2026-12-28-outreach-disclosures" : "2026-12-30-sequence-opt-outs");
+      expect(policy.lastUpdated).toBe(unchanged ? "December 28, 2026" : "December 30, 2026");
       expect(policy.changeSummary.length).toBeGreaterThan(0);
       expect(policy.sections.length).toBeGreaterThan(0);
       expect(computeLegalPolicyContentHash(policy)).toMatch(/^[a-f0-9]{64}$/);
-      expect(computeLegalPolicyContentHash(policy)).not.toBe(previousReleaseHashes[policy.id]);
+      expect(computeLegalPolicyContentHash(policy) === previousReleaseHashes[policy.id]).toBe(unchanged);
     }
   });
 

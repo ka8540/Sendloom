@@ -378,12 +378,12 @@ class FakeLegalNoticeStore implements LegalNoticeStore {
   }
 }
 
-function futurePolicy(policy: LegalPolicy, releaseGroup: string, version = "2026-12-29"): LegalPolicy {
+function futurePolicy(policy: LegalPolicy, releaseGroup: string, version = "2026-12-31"): LegalPolicy {
   return {
     ...policy,
     version,
     releaseGroup,
-    lastUpdated: "December 29, 2026",
+    lastUpdated: "December 31, 2026",
     changeSummary: [`Updated ${policy.title}.`],
     sections: [
       ...policy.sections,
@@ -426,29 +426,29 @@ describe("legal policy release detection and grouping", () => {
     expect(mailer.send).not.toHaveBeenCalled();
   });
 
-  it("groups the outreach disclosures into one notice after the account-deletion release", async () => {
+  it("groups the opt-out changes without reissuing Anti-Abuse", async () => {
     const store = new FakeLegalNoticeStore([{ id: "existing-user", email: "account@example.com" }]);
     const priorHashes = {
-      terms: "4872d0ea671e71f9aeeaeaae848e9fc9808822e4b217b64bede6c9eda4a44a7d",
-      privacy: "dd11ca1e935364ab4c9150f8c35c3f5f63df59845cc52cae650409a10003562f",
-      abuse: "a177069f1a5ced41b914a69315b6ad63e28af758e098f1738a97bc129b5015fe"
+      terms: "da3d9b9bbb0d438bfb55176b1552af4de103e482badcad83948f9898112f73bc",
+      privacy: "cacd84202c65d37e30907104ca4a752dc667c2838caa1aaa770d885f72fecefc",
+      abuse: "6932c162ebb16dd0d1baf8606d36f95abeeaa5f5e2ed11f0cf7b50d34b00beaa"
     } as const;
     for (const policy of LEGAL_POLICY_LIST) {
       store.histories.set(policy.id, [{
         id: `prior-${policy.id}`,
-        version: "2026-10-02",
+        version: "2026-12-28",
         contentHash: priorHashes[policy.id],
         status: LegalPolicyNoticeStatus.COMPLETED,
-        createdAt: new Date("2026-10-02T00:00:00Z")
+        createdAt: new Date("2026-12-28T00:00:00Z")
       }]);
     }
     const mailer = acceptingMailer();
     const result = await processLegalPolicyNotices({ store, policies: LEGAL_POLICY_LIST, mailer, auditEvent: noopAudit, runtime });
-    expect(result).toMatchObject({ noticesCreated: 3, releasesCreated: 1, recipientsSent: 1 });
+    expect(result).toMatchObject({ noticesCreated: 2, releasesCreated: 1, recipientsSent: 1 });
     expect(store.releases).toHaveLength(1);
-    expect(store.releases[0].releaseGroup).toBe("2026-12-28-outreach-disclosures");
+    expect(store.releases[0].releaseGroup).toBe("2026-12-30-sequence-opt-outs");
     expect(mailer.send).toHaveBeenCalledTimes(1);
-    expect(mailer.send.mock.calls[0][0].policies.map((policy: { id: string }) => policy.id).sort()).toEqual(["abuse", "privacy", "terms"]);
+    expect(mailer.send.mock.calls[0][0].policies.map((policy: { id: string }) => policy.id).sort()).toEqual(["privacy", "terms"]);
   });
 
   it("groups three changed policies into one release and one email per user", async () => {
@@ -549,7 +549,7 @@ describe("legal policy release detection and grouping", () => {
       code: "CONTENT_CHANGED_WITHOUT_VERSION_BUMP"
     });
     const noSummary: LegalPolicy = {
-      ...futurePolicy(baseline, "future", "2026-12-30"),
+      ...futurePolicy(baseline, "future"),
       changeSummary: []
     };
     expect(evaluatePolicyRelease(noSummary, computeLegalPolicyContentHash(noSummary), history)).toEqual({
@@ -677,12 +677,13 @@ describe("release recipient selection, idempotency, and retries", () => {
 });
 
 describe("legacy August 23 transition", () => {
+  const legacyPolicies = LEGAL_POLICY_LIST.map(policy => ({ ...policy, releaseGroup: "2026-12-28-outreach-disclosures" }));
   it("suppresses the combined email after any successful member-policy send and preserves legacy history", async () => {
     const store = new FakeLegalNoticeStore([
       { id: "already", email: "already@example.com" },
       { id: "new", email: "new@example.com" }
     ]);
-    const notices = LEGAL_POLICY_LIST.map((policy) =>
+    const notices = legacyPolicies.map((policy) =>
       store.seedExistingNotice(policy, LegalPolicyNoticeStatus.PROCESSING)
     );
     const legacySentAt = new Date("2026-08-23T13:00:00Z");
@@ -705,7 +706,7 @@ describe("legacy August 23 transition", () => {
 
     const result = await processLegalPolicyNotices({
       store,
-      policies: LEGAL_POLICY_LIST,
+      policies: legacyPolicies,
       mailer,
       auditEvent: noopAudit,
       runtime,
@@ -729,7 +730,7 @@ describe("legacy August 23 transition", () => {
 
   it("does not resend a fully completed historical release", async () => {
     const store = new FakeLegalNoticeStore([{ id: "u1", email: "one@example.com" }]);
-    const notices = LEGAL_POLICY_LIST.map((policy) =>
+    const notices = legacyPolicies.map((policy) =>
       store.seedExistingNotice(policy, LegalPolicyNoticeStatus.COMPLETED)
     );
     for (const notice of notices) {
@@ -744,7 +745,7 @@ describe("legacy August 23 transition", () => {
     const mailer = acceptingMailer();
     await processLegalPolicyNotices({
       store,
-      policies: LEGAL_POLICY_LIST,
+      policies: legacyPolicies,
       mailer,
       auditEvent: noopAudit,
       runtime
