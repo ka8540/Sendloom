@@ -1,15 +1,7 @@
 import type { ManualConfig, ManualStep } from "@/components/manual/manualTypes";
 
-// The Analysis workspace guide (/analysis and its five page tabs). It is a
-// short, six-step walk-through: one introduction to the workspace (including
-// what the date selector and Export do), then one step per Analysis page —
-// Summary, Engagement, Sequences, Reliability, Senders. Individual charts are
-// deliberately not explained: every chart already carries its own information
-// tooltip, so the tour only covers what each page is for and when to use it.
-//
-// Every step targets a stable `data-tour="analysis-..."` attribute on the
-// header or a tab link, so the tour never navigates between Analysis routes —
-// it highlights each visible tab in place on the current page.
+// The guide introduces the date selector and Export, then highlights each
+// Analysis tab in place. Individual charts have their own information tooltips.
 
 export function analysisSelector(target: string): string {
   return `[data-tour="${target}"]`;
@@ -77,7 +69,16 @@ function sendersStep(): ManualStep {
   };
 }
 
-/** The complete Analysis guide, in reading order: header, then the five tabs. */
+function optOutsStep(): ManualStep {
+  return {
+    id: "analysis-opt-outs",
+    title: "Review Opt-outs",
+    body: "See when people unsubscribed and whether they opted out from an initial email or a follow-up. Compare opt-out rates across sequences and see how many follow-ups Sendloom skipped as a result.",
+    selector: sel("analysis-tab-opt-outs"),
+    placement: "bottom"
+  };
+}
+
 export function analysisFullSteps(): ManualStep[] {
   return [
     introductionStep(),
@@ -85,7 +86,8 @@ export function analysisFullSteps(): ManualStep[] {
     engagementStep(),
     sequencesStep(),
     reliabilityStep(),
-    sendersStep()
+    sendersStep(),
+    optOutsStep()
   ];
 }
 
@@ -99,6 +101,6 @@ export const analysisManual: ManualConfig = {
   // Analysis ends its guide on "Done", matching the Overview guide.
   finishLabel: "Done",
   steps: analysisFullSteps(),
-  // A manual Help click always resolves to the complete six-step guide.
+  // A manual Help click always resolves to the complete guide.
   resolveStage: () => "full"
 };

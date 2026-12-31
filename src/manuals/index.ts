@@ -33,9 +33,7 @@ export function getManualForPathname(pathname: string): ManualConfig | null {
     return adminManual;
   }
 
-  // Every Analysis route (Summary, Engagement, Sequences, Reliability, Senders)
-  // shares the same six-step guide; its tab steps highlight the visible tabs in
-  // place instead of navigating between routes.
+  // Every Analysis route shares the same guide, which highlights the tabs in place.
   if (pathname === "/analysis" || pathname.startsWith("/analysis/")) {
     return analysisManual;
   }

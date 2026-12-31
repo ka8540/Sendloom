@@ -14,7 +14,8 @@ const ANALYSIS_ROUTES = [
   "/analysis/engagement",
   "/analysis/sequences",
   "/analysis/reliability",
-  "/analysis/senders"
+  "/analysis/senders",
+  "/analysis/opt-outs"
 ];
 
 const EXPECTED_TITLES = [
@@ -23,7 +24,8 @@ const EXPECTED_TITLES = [
   "Review Engagement",
   "Compare Sequences",
   "Check Reliability",
-  "Monitor Senders"
+  "Monitor Senders",
+  "Review Opt-outs"
 ];
 
 const EXPECTED_TARGETS = [
@@ -32,7 +34,8 @@ const EXPECTED_TARGETS = [
   "analysis-tab-engagement",
   "analysis-tab-sequences",
   "analysis-tab-reliability",
-  "analysis-tab-senders"
+  "analysis-tab-senders",
+  "analysis-tab-opt-outs"
 ];
 
 describe("Analysis guide is registered on every Analysis route", () => {
@@ -52,17 +55,18 @@ describe("Analysis guide is registered on every Analysis route", () => {
   });
 });
 
-describe("The tour is exactly the six approved Analysis steps", () => {
+describe("Analysis guide steps", () => {
   const steps = analysisFullSteps();
 
-  it("contains exactly six steps in reading order", () => {
+  it("covers the header and every tab in reading order", () => {
     expect(steps.map((step) => step.id)).toEqual([
       "analysis-introduction",
       "analysis-summary",
       "analysis-engagement",
       "analysis-sequences",
       "analysis-reliability",
-      "analysis-senders"
+      "analysis-senders",
+      "analysis-opt-outs"
     ]);
     expect(steps.map((step) => step.title)).toEqual(EXPECTED_TITLES);
   });
@@ -83,7 +87,7 @@ describe("The tour is exactly the six approved Analysis steps", () => {
     expect(GLOBALS_SOURCE).toContain('[data-tour^="analysis-"]');
   });
 
-  it("the full tour and a manual Help click resolve to the same six steps", () => {
+  it("the full tour and a manual Help click resolve to the same steps", () => {
     expect(analysisManual.steps.map((step) => step.id)).toEqual(steps.map((step) => step.id));
     expect(analysisManual.resolveStage?.()).toBe("full");
   });
@@ -107,6 +111,7 @@ describe("Analysis tour copy rules", () => {
     expect(steps[3].body).toMatch(/^Sequences helps you compare outreach runs and templates/);
     expect(steps[4].body).toMatch(/^Reliability explains operational problems/);
     expect(steps[5].body).toMatch(/^Senders compares connected Gmail accounts/);
+    expect(steps[6].body).toMatch(/unsubscribed.*initial email.*follow-up.*opt-out rates.*skipped/);
   });
 
   it("keeps every body short and uses the approved wording", () => {
