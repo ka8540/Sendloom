@@ -29,8 +29,26 @@ it("keeps addresses out of URLs and GET previews leave consent unchanged", async
   expect(unsubscribeUrl(target)).not.toEqual(url);
   const response = await GET(new Request(url), context());
   expect(response.headers.get("cache-control")).toBe("no-store");
-  expect(await response.text()).toContain('method="post"');
+  expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+  expect(response.headers.get("content-security-policy")).toContain("img-src 'self'");
+  const page = await response.text();
+  expect(page).toContain('method="post"');
+  expect(page).toContain('src="/img/sendloom-farewell.webp"');
+  expect(page).not.toContain(target.email);
+  expect(page).not.toContain(token);
+  expect(page).not.toContain("<script");
   expect(tx.user.findFirst).not.toHaveBeenCalled();
+});
+
+it("shows a receipt after browser confirmation and keeps one-click responses plain", async () => {
+  const receipt = await post(new URLSearchParams({ confirm: "unsubscribe" }));
+  expect(receipt.headers.get("content-type")).toContain("text/html");
+  const html = await receipt.text();
+  expect(html).toContain("You’re unsubscribed");
+  expect(html).not.toContain("<form");
+  const mailbox = await post(oneClick);
+  expect(mailbox.headers.get("content-type")).toContain("text/plain");
+  expect(await mailbox.text()).not.toContain("<html");
 });
 
 it("accepts mailbox POSTs and browser confirmations, preserving the first attribution", async () => {

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { readUnsubscribeToken } from "@/lib/outreach-unsubscribe";
 import { InvalidTrackingTokenError, verifyTrackingToken } from "@/lib/tracking";
 import { recordOutreachOptOut } from "@/services/suppressions";
+import { unsubscribePage } from "./confirmation";
 
 type Context = { params: Promise<{ token: string }> };
 
@@ -39,14 +40,17 @@ function invalid() {
 // Link scanners and previews fetch GET/HEAD. Only an explicit POST changes consent.
 export async function GET(_: Request, { params }: Context) {
   if (!await resolveTarget((await params).token)) return invalid();
-  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Unsubscribe · Sendloom</title>
-    <style>body{font:17px/1.55 system-ui;max-width:28rem;margin:14vh auto;padding:1.5rem;color-scheme:light dark}
-    button{font:inherit;color:white;background:#127653;border:0;border-radius:10px;padding:.65rem 1.25rem;cursor:pointer}</style>
-    <h1>Stop these emails?</h1><p>This stops future outreach and follow-ups from this Sendloom workspace.</p>
-    <form method="post"><button name="confirm" value="unsubscribe">Unsubscribe</button></form></html>`,
-    { headers: { ...headers, "Content-Type": "text/html; charset=utf-8" } });
+  return confirmation(false);
+}
+
+function confirmation(confirmed: boolean) {
+  return new Response(unsubscribePage(confirmed), {
+    headers: {
+      ...headers,
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy": headers["Content-Security-Policy"] + "; img-src 'self'"
+    }
+  });
 }
 
 export async function POST(request: Request, { params }: Context) {
@@ -57,5 +61,6 @@ export async function POST(request: Request, { params }: Context) {
     return new Response("Invalid unsubscribe request.", { status: 400, headers });
   }
   if (!await recordOutreachOptOut(target)) return invalid();
+  if (form.get("List-Unsubscribe") !== "One-Click") return confirmation(true);
   return new Response("You’re unsubscribed. You won’t receive any more outreach or follow-ups from this workspace.", { headers });
 }
