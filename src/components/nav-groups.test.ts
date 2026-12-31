@@ -45,9 +45,25 @@ describe("workspace sidebar groups", () => {
     expect(markup).not.toContain("nav-analysis-toggle");
   });
 
+  it("uses the same six distinct decorative icons with and without labels", () => {
+    function icons(initialCollapsed: boolean) {
+      const html = renderToStaticMarkup(createElement(AppNav, { initialCollapsed }));
+      return html.match(/<svg class="workspace-nav-icon"[^>]*>.*?<\/svg>/g) ?? [];
+    }
+    const expanded = icons(false);
+    expect(expanded).toHaveLength(6);
+    expect(new Set(expanded).size).toBe(6);
+    for (const icon of expanded) {
+      expect(icon).toContain('aria-hidden="true"');
+      expect(icon).toContain('stroke="currentColor"');
+    }
+    expect(icons(true)).toEqual(expanded);
+  });
+
   it("leaves the admin navigation ungrouped", () => {
     const markup = renderToStaticMarkup(createElement(AppNav, { isAdmin: true }));
     expect(markup).toContain('aria-label="Admin navigation"');
+    expect(markup).not.toContain("workspace-nav-icon");
     expect(markup).not.toContain("nav-group-title");
   });
 });

@@ -736,6 +736,13 @@ html[data-sidebar-collapsed="true"] .shell {
   flex-shrink: 0;
 }
 
+/* Keep the original icon slot and label alignment while giving detail more room. */
+.nav-item .workspace-nav-icon {
+  width: 1.375rem;
+  height: 1.375rem;
+  margin-inline: -0.1125rem;
+}
+
 /* Account profile photo in the utility nav — circular, aligned with the icon
    column in both expanded and collapsed rails. */
 .nav-avatar {

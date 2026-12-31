@@ -674,7 +674,7 @@ describe("Discover navigation and landing contracts", () => {
 
     expect(navSource).toContain('href: "/prospects" as Route');
     expect(navSource).toContain('label: "Discover"');
-    expect(navSource).toContain("UserRoundSearch");
+    expect(navSource).toContain('label: "Discover", icon: DiscoverIcon');
     expect(navSource).toContain("title={collapsed ? item.label : undefined}");
     expect(navSource).not.toContain(`label: "${oldPluralLabel}"`);
     expect(navSource).not.toContain("icon: Network");

@@ -1,30 +1,28 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentType, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Route } from "next";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { LucideIcon } from "lucide-react";
 import {
   Activity,
   ChartNoAxesCombined,
   ChevronDown,
   CircleUserRound,
-  FileSpreadsheet,
-  House,
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
-  ScrollText,
   SendHorizontal,
   ShieldUser,
-  UserRoundSearch,
   Users,
 } from "lucide-react";
 import { analysisNavigation } from "@/components/analysis/analysis-navigation";
 import { BrandText } from "@/components/brand-text";
 import { SendloomLogo } from "@/components/sendloom-logo";
 import { SessionControls } from "@/components/session-controls";
+import {
+  AnalysisIcon, DiscoverIcon, ImportsIcon, OverviewIcon, SequencesIcon, TemplatesIcon
+} from "@/components/workspace-nav-icons";
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "sendloom.sidebarCollapsed";
 const SIDEBAR_COLLAPSED_COOKIE_NAME = "sendloom_sidebar_collapsed";
@@ -94,7 +92,7 @@ function storeSidebarCollapsed(collapsed: boolean) {
 type NavItem = {
   href: Route;
   label: string;
-  icon: LucideIcon;
+  icon: ComponentType<{ "aria-hidden": "true" }>;
   /** Heading shown before the first item in a workspace section. */
   section?: string;
   /** Match only the exact pathname, not sub-paths */
@@ -150,12 +148,12 @@ export function AppNav({
         { href: "/admin/audit" as Route, label: "Audit & Security", icon: ShieldUser },
       ]
     : [
-        { href: "/workspace" as Route, label: "Overview", icon: House, section: "Workspace" },
-        { href: "/prospects" as Route, label: "Discover", icon: UserRoundSearch },
-        { href: "/imports" as Route, label: "Imports", icon: FileSpreadsheet, section: "Outreach" },
-        { href: "/templates" as Route, label: "Templates", icon: ScrollText },
-        { href: "/campaigns" as Route, label: "Sequences", icon: SendHorizontal },
-        { href: "/analysis" as Route, label: "Analysis", icon: ChartNoAxesCombined, section: "Reports" },
+        { href: "/workspace" as Route, label: "Overview", icon: OverviewIcon, section: "Workspace" },
+        { href: "/prospects" as Route, label: "Discover", icon: DiscoverIcon },
+        { href: "/imports" as Route, label: "Imports", icon: ImportsIcon, section: "Outreach" },
+        { href: "/templates" as Route, label: "Templates", icon: TemplatesIcon },
+        { href: "/campaigns" as Route, label: "Sequences", icon: SequencesIcon },
+        { href: "/analysis" as Route, label: "Analysis", icon: AnalysisIcon, section: "Reports" },
       ];
 
   // Account is a settings/utility item, deliberately kept OUT of the primary
