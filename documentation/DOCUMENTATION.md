@@ -3177,7 +3177,7 @@ The last tab in Analysis combines daily totals against the preceding equal perio
 - Opt-outs count first recorded requests per workspace address in the local 7- or 30-day range. Initial, follow-up and unknown attribution refer to the link used.
 - The rate divides requests recorded in the period by confirmed sequence sends in that period, including replies sent as follow-ups. Requests from older emails can push the ratio above 100%. No sends yields a dash. The denominator excludes tests and ledger rows without a provider message ID.
 - Follow-ups skipped counts retained delivery rows marked `SKIPPED` for `UNSUBSCRIBED` during the selected period. It excludes other skip reasons and future sends that were never queued.
-- The table includes small sequences, ranks by count or rate and initially shows five rows. Bar lengths represent counts. Removed sequences retain their attribution under “Deleted sequence”.
+- The table includes small sequences, ranks by count or rate and initially shows five rows. Use the magnifying glass beside Count and Rate to search all sequence names in the selected period, including rows outside the top five. Press Escape or the close icon to clear the search. The charts and CSV still cover the entire period. Bar lengths represent counts. Removed sequences retain their attribution under “Deleted sequence”.
 
 ### 27.10 Export
 

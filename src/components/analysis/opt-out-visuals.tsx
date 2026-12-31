@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
-import { ArrowDownRight, ArrowUpRight } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { ArrowDownRight, ArrowUpRight, Search, X } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { AnalysisOptOutsResponse } from "@/lib/analysis-types";
 import { AnalysisCard, AnalysisEmpty, analysisColors as colors, formatAnalysisNumber } from "./analysis-ui";
@@ -95,18 +95,59 @@ function SourceMix({ data }: Props) {
 function BySequence({ data }: Props) {
   const [byRate, setByRate] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const rows = [...data.sequences];
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const term = query.trim().toLowerCase();
+  const rows = data.sequences.filter(row => row.name.toLowerCase().includes(term));
+
+  function closeSearch() {
+    setQuery("");
+    setExpanded(false);
+    setSearchOpen(false);
+    searchButton.current?.focus();
+  }
+
   const ratio = (r: typeof rows[number]) => r.sent ? r.total / r.sent : -1;
   if (byRate) rows.sort((a, b) => ratio(b) - ratio(a));
-  const max = rows.reduce((m, r) => Math.max(m, r.total), 1);
+  const max = data.sequences.reduce((m, r) => Math.max(m, r.total), 1);
   return (
     <AnalysisCard title="Opt-outs by sequence" info="Bars show counts. Sort by rate to compare lists of different sizes. A dash means no sends during this period."
       summary="Compare opt-out counts and rates by sequence."
-      action={<div className={styles.seg}>
-        {["Count", "Rate"].map((label, i) => <button type="button" key={label} aria-pressed={byRate === Boolean(i)}
-          onClick={() => setByRate(Boolean(i))}>{label}</button>)}
+      className={styles.sequenceCard}
+      action={<div className={styles.controls}>
+        <div className={styles.search} onKeyDown={event => {
+          if (searchOpen && event.key === "Escape") {
+            event.preventDefault();
+            closeSearch();
+          }
+        }}>
+          {searchOpen && <input
+            autoFocus
+            type="text"
+            role="searchbox"
+            aria-label="Sequence name"
+            placeholder="Find by name…"
+            value={query}
+            onChange={event => {
+              setQuery(event.target.value);
+              setExpanded(false);
+            }}
+          />}
+          <button type="button" ref={searchButton} aria-expanded={searchOpen}
+            aria-label={searchOpen ? "Close sequence search" : "Search sequences"}
+            onClick={searchOpen ? closeSearch : () => setSearchOpen(true)}>
+            {searchOpen ? <X aria-hidden="true" /> : <Search aria-hidden="true" />}
+          </button>
+        </div>
+        <div className={styles.seg}>
+          {["Count", "Rate"].map((label, i) => <button type="button" key={label} aria-pressed={byRate === Boolean(i)}
+            onClick={() => setByRate(Boolean(i))}>{label}</button>)}
+        </div>
       </div>}>
-      {!rows.length ? <AnalysisEmpty>No sequence activity in this period.</AnalysisEmpty> : <>
+      {!rows.length ? <AnalysisEmpty>
+        {term ? "No sequences match your search." : "No sequence activity in this period."}
+      </AnalysisEmpty> : <>
         <div className={styles.keys}>
           {sources.filter(s => s.field !== "unknown" || data.unknown).map(s => <Key key={s.field} {...s} />)}
         </div>

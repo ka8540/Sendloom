@@ -47,6 +47,42 @@
   font-variant-numeric: tabular-nums;
 }
 .leg > span:last-child { color: var(--muted); }
+.sequenceCard > div:first-child { flex-wrap: wrap; }
+.controls, .search { display: flex; align-items: center; min-width: 0; }
+.controls { gap: .625rem; margin-left: auto; max-width: 100%; }
+.search {
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.search:focus-within { border-color: var(--accent-strong); }
+.search input {
+  width: 12rem;
+  min-width: 0;
+  padding: 0 0 0 .8rem;
+  font: inherit;
+  font-size: .9375rem;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.search input::placeholder { color: var(--muted); }
+.search button {
+  display: grid;
+  place-items: center;
+  width: 2.625rem;
+  height: 2.625rem;
+  flex: none;
+  cursor: pointer;
+  color: var(--muted);
+  border-radius: inherit;
+  border: 0;
+  background: transparent;
+}
+.search button:hover { color: var(--text); background: var(--surface-hover); }
+.search button[aria-expanded="true"] { color: var(--accent-strong); }
+.search svg { width: 1.125rem; height: 1.125rem; }
 .seg { padding: 4px; background: var(--surface-muted); border: 1px solid var(--line); border-radius: 12px; gap: 3px; }
 .seg button, .more {
   background: transparent;
@@ -77,6 +113,9 @@
 }
 
 @container (max-width: 620px) {
+  .controls { width: 100%; justify-content: space-between; flex-wrap: wrap; }
+  .search:has(input) { flex: 1 0 min(100%, 10.75rem); }
+  .search input { flex: 1; font-size: 1rem; }
   .table table, .table tbody { display: block; min-width: 0; }
   .table thead {
     position: absolute;
