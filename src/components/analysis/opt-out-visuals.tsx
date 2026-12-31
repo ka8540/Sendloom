@@ -98,8 +98,6 @@ function BySequence({ data }: Props) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const searchButton = useRef<HTMLButtonElement>(null);
-  const term = query.trim().toLowerCase();
-  const rows = data.sequences.filter(row => row.name.toLowerCase().includes(term));
 
   function closeSearch() {
     setQuery("");
@@ -108,11 +106,8 @@ function BySequence({ data }: Props) {
     searchButton.current?.focus();
   }
 
-  const ratio = (r: typeof rows[number]) => r.sent ? r.total / r.sent : -1;
-  if (byRate) rows.sort((a, b) => ratio(b) - ratio(a));
-  const max = data.sequences.reduce((m, r) => Math.max(m, r.total), 1);
   return (
-    <AnalysisCard title="Opt-outs by sequence" info="Bars show counts. Sort by rate to compare lists of different sizes. A dash means no sends during this period."
+    <AnalysisCard title="Opt-outs by sequence" info="Count compares opt-outs with the highest count. Rate divides opt-outs by sends in the selected period. Older emails can push rates above 100%. A dash means no sends."
       summary="Compare opt-out counts and rates by sequence."
       className={styles.sequenceCard}
       action={<div className={styles.controls}>
@@ -145,37 +140,82 @@ function BySequence({ data }: Props) {
             onClick={() => setByRate(Boolean(i))}>{label}</button>)}
         </div>
       </div>}>
-      {!rows.length ? <AnalysisEmpty>
-        {term ? "No sequences match your search." : "No sequence activity in this period."}
-      </AnalysisEmpty> : <>
-        <div className={styles.keys}>
-          {sources.filter(s => s.field !== "unknown" || data.unknown).map(s => <Key key={s.field} {...s} />)}
-        </div>
-        <div className={styles.table}>
-          <table>
-            <thead><tr><th>Sequence</th><th>Opt-outs by message</th><th>Sent</th><th>Opt-outs</th><th>Rate</th></tr></thead>
-            <tbody>{(expanded ? rows : rows.slice(0, 5)).map(r => {
-              const breakdown = sources.map(s => s.label + " " + r[s.field]).join(", ");
-              return (
-                <tr key={r.id}>
-                  <th scope="row">{r.name}</th>
-                  <td><div className={styles.track} role="img" title={breakdown} aria-label={breakdown}>
-                    {sources.map(s => r[s.field] > 0 ? <i key={s.field}
-                      style={{width: r[s.field] / max * 100 + "%", background: s.color}} /> : null)}
-                  </div></td>
-                  <td data-label="Sent">{formatAnalysisNumber(r.sent)}</td>
-                  <td data-label="Opt-outs"><b>{formatAnalysisNumber(r.total)}</b></td>
-                  <td data-label="Rate">{r.sent ? (ratio(r) * 100).toFixed(2) + "%" : "—"}</td>
-                </tr>
-              );
-            })}</tbody>
-          </table>
-        </div>
-        {rows.length > 5 ? <button className={styles.more} type="button" aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}>{expanded ? "Show fewer" : `Show all ${rows.length} sequences`}</button> : null}
-      </>}
+      <SequenceBreakdown data={data} byRate={byRate} query={query} expanded={expanded}
+        onToggle={() => setExpanded(!expanded)} />
     </AnalysisCard>
   );
+}
+
+type Sequence = AnalysisOptOutsResponse["sequences"][number];
+function rate(row: Sequence) {
+  return row.sent ? row.total / row.sent : null;
+}
+
+function rateScale(peak: number) {
+  if (peak === 0) return 1;
+  if (peak <= 0.01) return 0.01;
+  if (peak <= 0.1) return 0.1;
+  return Math.ceil(peak);
+}
+
+export function SequenceBreakdown({ data, byRate, query, expanded, onToggle }: {
+  data: Pick<AnalysisOptOutsResponse, "sequences" | "unknown">;
+  byRate: boolean;
+  query: string;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const term = query.trim().toLowerCase();
+  const rows = data.sequences.filter(row => row.name.toLowerCase().includes(term));
+  if (!rows.length) return <AnalysisEmpty>
+    {term ? "No sequences match your search." : "No sequence activity in this period."}
+  </AnalysisEmpty>;
+
+  const metric = (row: Sequence) => byRate ? rate(row) ?? -1 : row.total;
+  rows.sort((a, b) => metric(b) - metric(a));
+  // Keep the scale stable across searches. Opt-outs from older sends can exceed this period's sends.
+  const peak = data.sequences.reduce((max, row) => Math.max(max, metric(row)), 0);
+  const scale = byRate ? rateScale(peak) : Math.max(peak, 1);
+  const scaleLabel = `0–${scale * 100}%`;
+
+  return <>
+    <div className={styles.keys}>
+      {sources.filter(s => s.field !== "unknown" || data.unknown).map(s => <Key key={s.field} {...s} />)}
+      {byRate && <span className={styles.mobileScale}>{scaleLabel}</span>}
+    </div>
+    <div className={styles.table}>
+      <table>
+        <thead><tr>
+          <th>Sequence</th>
+          <th>{byRate ? `Opt-out rate (${scaleLabel})` : "Opt-outs by message"}</th>
+          <th>Sent</th>
+          <th aria-sort={byRate ? undefined : "descending"}>Opt-outs</th>
+          <th aria-sort={byRate ? "descending" : undefined}>Rate</th>
+        </tr></thead>
+        <tbody>{(expanded ? rows : rows.slice(0, 5)).map(r => {
+          const ratio = rate(r);
+          const denominator = byRate ? r.sent : 1;
+          const breakdown = denominator ? sources.map(s =>
+            s.label + " " + (byRate ? (r[s.field] / denominator * 100).toFixed(2) + "%" : r[s.field])
+          ).join(", ") : "Rate unavailable without sends";
+          return (
+            <tr key={r.id}>
+              <th scope="row">{r.name}</th>
+              <td>{denominator ? <div className={styles.track} role="img" title={breakdown} aria-label={breakdown}>
+                {sources.map(s => r[s.field] > 0 ? <i key={s.field}
+                  style={{width: r[s.field] / denominator / scale * 100 + "%", background: s.color}} /> : null)}
+              </div> : <span title={breakdown}>—</span>}</td>
+              <td data-label="Sent">{formatAnalysisNumber(r.sent)}</td>
+              <td data-label="Opt-outs" className={!byRate ? styles.selected : undefined}>{formatAnalysisNumber(r.total)}</td>
+              <td data-label="Rate" className={byRate ? styles.selected : undefined}>{ratio === null ? "—" : (ratio * 100).toFixed(2) + "%"}</td>
+            </tr>
+          );
+        })}</tbody>
+      </table>
+    </div>
+    {rows.length > 5 ? <button className={styles.more} type="button" aria-expanded={expanded}
+      onClick={onToggle}>{expanded ? "Show fewer" : `Show all ${rows.length} sequences`}</button> : null}
+  </>;
 }
 
 export function OptOutVisuals({ data }: Props) {

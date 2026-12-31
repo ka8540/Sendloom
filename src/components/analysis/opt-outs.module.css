@@ -97,16 +97,19 @@
 .seg button:hover { color: var(--text); background: var(--surface-hover); }
 .seg button[aria-pressed="true"], .more { color: var(--accent-strong); background: var(--accent-soft); }
 .more { margin-top: 1rem; }
+.mobileScale { display: none; }
 .table { overflow-x: auto; }
 .table table { width: 100%; min-width: 570px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .table th, .table td { padding: 1rem .45rem; text-align: right; font-size: .9375rem; border: none; }
 .table tbody tr { border-top: 1px solid var(--line); }
 .table th { font-weight: 620; }
 .table thead th { color: var(--muted); font-size: .8125rem; }
+.table th[aria-sort], .table td.selected { color: var(--accent-strong); font-weight: 700; }
+.table th[aria-sort]::after { content: " ↓"; }
 .table th:first-child { width: 28%; text-align: left; overflow-wrap: anywhere; }
 .table th:nth-child(2) { width: 38%; text-align: left; }
 .track { display: flex; height: 14px; background: var(--surface-hover); border-radius: 5px; overflow: hidden; }
-.track i + i { border-left: 2px solid var(--surface-strong); }
+.track i { flex: none; }
 @container (max-width: 850px) {
   .pair { grid-template-columns: minmax(0, 1fr); }
   .plot { height: 220px; }
@@ -116,6 +119,7 @@
   .controls { width: 100%; justify-content: space-between; flex-wrap: wrap; }
   .search:has(input) { flex: 1 0 min(100%, 10.75rem); }
   .search input { flex: 1; font-size: 1rem; }
+  .mobileScale { display: inline; margin-left: auto; color: var(--muted); font-size: .8125rem; }
   .table table, .table tbody { display: block; min-width: 0; }
   .table thead {
     position: absolute;
